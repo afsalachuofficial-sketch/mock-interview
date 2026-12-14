@@ -106,8 +106,12 @@ main > section:not(.hidden) { animation: rise .45s var(--ease) backwards; }
 .guide { background: var(--cream); border: 1.5px dashed var(--line); border-radius: 12px; padding: 10px 16px; margin: 10px 0; }
 .guide summary { font-family: var(--h); }
 .guide ol { margin: 8px 0; padding-left: 22px; }
-.key-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 0; border-bottom: 1.5px dashed var(--line); }
-.key-row .grow { flex: 1; min-width: 180px; }
+.saved-key { border: 1.5px solid var(--ink); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; background: #fff; }
+.saved-key .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.saved-key .top b { font: 800 18px var(--h); }
+.saved-key .mask { font: 700 22px ui-monospace, Menlo, monospace; letter-spacing: .06em; margin-top: 10px; }
+.saved-key .edit { border-top: 1.5px dashed var(--line); margin-top: 14px; }
+.add-key { width: 100%; border-style: dashed; }
 
 /* ---------- device check ---------- */
 .meter { height: 18px; margin: 10px 0 4px; border-radius: 5px; overflow: hidden; background: repeating-linear-gradient(90deg, var(--soft) 0 7px, transparent 7px 11px); }

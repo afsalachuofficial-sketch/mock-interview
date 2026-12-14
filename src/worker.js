@@ -178,7 +178,7 @@ route("GET", "/api/me", async ({ env, uid, cfg }) => {
     profile: profileOf(u),
     keys: keys.map((k) => {
       let m = {}; try { m = JSON.parse(k.models_json || "{}"); } catch { /* ignore */ }
-      return { provider: k.provider, hint: k.hint, verified: !!k.verified_at, live: !!m.live, text: !!(m.text && m.text.length) };
+      return { provider: k.provider, hint: k.hint, verified: !!k.verified_at, verifiedAt: k.verified_at, live: !!m.live, text: !!(m.text && m.text.length) };
     }),
     resume: resume ? { fileName: resume.file_name, updatedAt: resume.updated_at, chars: resume.chars } : null,
   });

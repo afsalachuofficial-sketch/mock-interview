@@ -139,46 +139,74 @@ const GUIDES = {
 };
 function keyPanel(el, onChange) {
   let provider = "gemini";
+  let open = null; // "add", or the provider whose key is being replaced
+  let note = null; // { provider, text, kind } shown on that key's card
   const draw = () => {
-    const have = ME.keys.map((k) => `<div class="key-row"><div class="grow"><b>${esc(PROVIDER_LABEL[k.provider])}</b> · key ending ${esc(k.hint)}
-        <div class="hint">${k.live ? "Live voice + reports" : "Reports and backup voice only"}</div></div>
-        <button type="button" data-test="${esc(k.provider)}">Test key</button><button type="button" data-del="${esc(k.provider)}">Remove</button></div>`).join("");
-    el.innerHTML = `${have ? `<div>${have}</div><h3>Add another key</h3>` : ""}
-      <label for="${el.id}-provider">AI provider</label>
-      <select id="${el.id}-provider">${Object.keys(PROVIDER_LABEL).map((p) => `<option value="${p}"${p === provider ? " selected" : ""}>${esc(PROVIDER_LABEL[p])} · ${PROVIDER_NOTE[p]}</option>`).join("")}</select>
-      ${have ? GUIDES[provider].replace(" open>", ">") : GUIDES[provider]}
-      <label for="key-input">Paste your ${esc(PROVIDER_LABEL[provider])} API key</label>
+    const saved = ME.keys.map((k) => k.provider);
+    const unsaved = Object.keys(PROVIDER_LABEL).filter((p) => !saved.includes(p));
+    const adding = !saved.length || (open === "add" && unsaved.length > 0);
+    if (adding && !unsaved.includes(provider)) provider = unsaved[0];
+    const target = adding ? provider : open;
+    const form = `<label for="key-input">Paste your ${adding ? "" : "new "}${esc(PROVIDER_LABEL[target])} API key</label>
       <div class="field-row"><input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste key here"><button type="button" data-show>Show</button></div>
-      <div class="row-btns"><button type="button" class="primary" data-save>Save and test</button></div>
-      <p class="hint">Your key is encrypted and stored on our server. It is never shown again and never sent to your browser.</p>
-      <div data-msg></div>`;
-    el.querySelector("select").onchange = (ev) => { provider = ev.target.value; draw(); el.querySelector("select").focus(); };
-    el.querySelector("[data-show]").onclick = (ev) => {
-      const i = el.querySelector("#key-input"), hidden = i.type === "password";
-      i.type = hidden ? "text" : "password";
-      ev.target.textContent = hidden ? "Hide" : "Show";
-    };
-    const msg = el.querySelector("[data-msg]");
-    el.querySelector("[data-save]").onclick = async () => {
-      const key = el.querySelector("#key-input").value.trim();
-      if (!key) return showMsg(msg, "Paste your key first.", "err");
-      showBusy(msg, "Checking your key with " + PROVIDER_LABEL[provider] + "…");
-      try {
-        const r = await api("/api/keys", { method: "POST", body: { provider, key } });
-        await refreshMe(); draw();
-        showMsg(el.querySelector("[data-msg]"), r.live ? "Key works. You're ready for live voice interviews." : provider === "anthropic" ? "Key works for briefs and scoring. Add a Gemini or OpenAI key for live voice." : "Key works, but your account can't use a live voice model. Calls will use backup voice mode.", r.live ? "ok" : "info");
-        onChange && onChange();
-      } catch (e) { showMsg(msg, e.message, "err"); }
-    };
+      <div class="row-btns"><button type="button" class="primary" data-save>Save and test</button>${saved.length ? `<button type="button" data-cancel>Cancel</button>` : ""}</div>
+      <p class="hint">${adding ? "Your key is encrypted and stored on our server. It is never shown again and never sent to your browser." : "Your current key stays until the new one passes the test."}</p>
+      <div data-form-msg></div>`;
+    const cards = ME.keys.map((k) => `<div class="saved-key" data-key="${esc(k.provider)}">
+        <div class="top"><b>${esc(PROVIDER_LABEL[k.provider])}</b><span class="pill v-yes">✓ Working</span></div>
+        <div class="mask" aria-label="Key ending ${esc(k.hint)}">•••••••• ${esc(k.hint)}</div>
+        <div class="hint">${k.live ? "Live voice and reports" : "Reports and backup voice only"}${k.verifiedAt ? ` · Last checked ${esc(new Date(k.verifiedAt).toLocaleDateString())}` : ""}</div>
+        ${open === k.provider
+          ? `<div class="edit">${form}</div>`
+          : `<div class="row-btns"><button type="button" data-replace="${esc(k.provider)}">Replace key</button><button type="button" data-test="${esc(k.provider)}">Test key</button><button type="button" data-del="${esc(k.provider)}">Remove</button></div>`}
+        <div data-msg></div></div>`).join("");
+    const picker = `<label for="${el.id}-provider">AI provider</label>
+      <select id="${el.id}-provider">${unsaved.map((p) => `<option value="${p}"${p === provider ? " selected" : ""}>${esc(PROVIDER_LABEL[p])} · ${PROVIDER_NOTE[p]}</option>`).join("")}</select>
+      ${adding ? (saved.length ? GUIDES[provider].replace(" open>", ">") : GUIDES[provider]) : ""}`;
+    el.innerHTML = cards + (adding ? picker + form
+      : unsaved.length ? `<button type="button" class="add-key" data-add>+ Add another AI key</button>` : "");
+    const card = (p) => el.querySelector(`[data-key="${p}"] [data-msg]`);
+    if (note && card(note.provider)) showMsg(card(note.provider), note.text, note.kind);
+    const show = (next) => { open = next; note = null; provider = "gemini"; draw(); };
+    el.querySelectorAll("[data-replace]").forEach((b) => (b.onclick = () => { show(b.dataset.replace); el.querySelector("#key-input").focus(); }));
+    if (el.querySelector("[data-add]")) el.querySelector("[data-add]").onclick = () => { show("add"); el.querySelector("select").focus(); };
+    if (el.querySelector("[data-cancel]")) el.querySelector("[data-cancel]").onclick = () => show(null);
+    if (el.querySelector("select")) el.querySelector("select").onchange = (ev) => { provider = ev.target.value; draw(); el.querySelector("select").focus(); };
+    if (el.querySelector("[data-save]")) {
+      el.querySelector("[data-show]").onclick = (ev) => {
+        const i = el.querySelector("#key-input"), hidden = i.type === "password";
+        i.type = hidden ? "text" : "password";
+        ev.target.textContent = hidden ? "Hide" : "Show";
+      };
+      const msg = el.querySelector("[data-form-msg]");
+      el.querySelector("[data-save]").onclick = async () => {
+        const key = el.querySelector("#key-input").value.trim();
+        if (!key) return showMsg(msg, "Paste your key first.", "err");
+        showBusy(msg, "Checking your key with " + PROVIDER_LABEL[target] + "…");
+        try {
+          const r = await api("/api/keys", { method: "POST", body: { provider: target, key } });
+          await refreshMe();
+          open = null;
+          note = { provider: target, text: r.live ? "Key works. You're ready for live voice interviews." : target === "anthropic" ? "Key works for briefs and scoring. Add a Gemini or OpenAI key for live voice." : "Key works, but your account can't use a live voice model. Calls will use backup voice mode.", kind: r.live ? "ok" : "info" };
+          draw();
+          onChange && onChange();
+        } catch (e) { showMsg(msg, e.message, "err"); }
+      };
+    }
     el.querySelectorAll("[data-test]").forEach((b) => (b.onclick = async () => {
-      showBusy(msg, "Testing…");
-      try { const r = await api(`/api/keys/${b.dataset.test}/test`, { method: "POST", body: {} }); await refreshMe(); showMsg(msg, r.live ? "Key works, live voice available." : "Key works.", "ok"); }
-      catch (e) { showMsg(msg, e.message, "err"); }
+      const p = b.dataset.test;
+      showBusy(card(p), "Testing…");
+      try {
+        const r = await api(`/api/keys/${p}/test`, { method: "POST", body: {} });
+        await refreshMe();
+        note = { provider: p, text: r.live ? "Key works, live voice available." : "Key works.", kind: "ok" };
+        draw();
+      } catch (e) { showMsg(card(p), e.message, "err"); }
     }));
     el.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
-      if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Press again to remove"; return; }
-      try { await api(`/api/keys/${b.dataset.del}`, { method: "DELETE" }); await refreshMe(); draw(); onChange && onChange(); }
-      catch (e) { showMsg(msg, e.message, "err"); }
+      if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.classList.add("danger"); b.textContent = "Press again to remove"; return; }
+      try { await api(`/api/keys/${b.dataset.del}`, { method: "DELETE" }); await refreshMe(); show(null); onChange && onChange(); }
+      catch (e) { showMsg(card(b.dataset.del), e.message, "err"); }
     }));
   };
   draw();
