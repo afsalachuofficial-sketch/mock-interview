@@ -274,13 +274,27 @@ function drawProviderSelects() {
    Setup
    ===================================================================== */
 const setup = { round: "hm", length: null };
+let PREFILL = null; // a past interview to copy into the setup form (Re-interview)
 function renderSetup() {
   if (!ME.keys.length) { go("settings"); showMsg($("global-msg"), "Add an AI key first.", "err"); return; }
+  const p = PREFILL; PREFILL = null;
+  if (p) {
+    $("q-company").value = p.company || ""; $("q-role").value = p.role || ""; $("q-jd").value = p.jd || "";
+    setup.round = p.round === "full" || C.rounds[p.round] ? p.round : setup.round;
+    if (C.lengths.includes(p.length) && p.length >= 10) setup.length = p.length;
+    $("brief").value = p.brief || "";
+    $("brief").classList.toggle("hidden", !$("brief").value.trim());
+  }
   setup.length = setup.length || C.defaultLength;
-  familySelect($("q-family"), ME.profile.family); levelSelect($("q-level"), ME.profile.level);
+  familySelect($("q-family"), p ? p.family : ME.profile.family); levelSelect($("q-level"), p ? p.level : ME.profile.level);
   $("q-family").onchange = renderSegs;
   renderSegs();
   $("card-precall").classList.toggle("hidden", !$("brief").value.trim());
+  if (p && $("brief").value.trim()) {
+    showMsg($("brief-msg"), "Copied from your last interview, same interviewer and questions plan. Press Prepare again for a fresh brief" + (p.jd ? "" : " (paste the job description first)") + ", or go straight to step 4.", "ok");
+    showPrecall();
+    return;
+  }
   if (!ME.resume) showMsg($("brief-msg"), "Tip: upload your resume in Settings so the interviewer can ask about it.", "info");
 }
 function renderSegs() {
@@ -328,7 +342,7 @@ $("btn-start").onclick = async () => {
   if (brief.length < 50) return showMsg($("setup-msg"), "Prepare the interview brief first (step 3).", "err");
   $("btn-start").disabled = true;
   try {
-    const info = await api("/api/sessions", { method: "POST", body: { company: $("q-company").value.trim(), role: $("q-role").value.trim(), family: $("q-family").value, level: $("q-level").value, round: setup.round, length: setup.length, brief } });
+    const info = await api("/api/sessions", { method: "POST", body: { company: $("q-company").value.trim(), role: $("q-role").value.trim(), family: $("q-family").value, level: $("q-level").value, round: setup.round, length: setup.length, brief, jd: $("q-jd").value.trim() } });
     showMsg($("setup-msg"), "");
     await runCall({ ...info, company: $("q-company").value.trim(), round: setup.round, length: setup.length, family: $("q-family").value });
   } catch (e) { showMsg($("setup-msg"), e.message, "err"); }
@@ -365,6 +379,7 @@ async function openReport(id, scoreNow) {
 }
 $("btn-rescore").onclick = async () => { if (!CURRENT) return; track("rescored"); await openReport(CURRENT.id, true); };
 $("btn-download").onclick = () => printReport();
+$("btn-reinterview").onclick = () => { if (!CURRENT) return; track("reinterview"); PREFILL = CURRENT; go("setup"); };
 $("btn-delete").onclick = async () => {
   const b = $("btn-delete");
   if (!CURRENT) return;

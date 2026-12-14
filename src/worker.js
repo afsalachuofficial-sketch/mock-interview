@@ -327,7 +327,7 @@ route("POST", "/api/sessions", async ({ env, uid, request, cfg }) => {
   const u = await getUser(env, uid);
   if (u.consent_version !== cfg.legal.consentVersion || !u.age_confirmed_at) throw new FriendlyError("consent_required", "Please accept the privacy notice first.", 403);
   await rateLimit(env, uid, "sessions", cfg.limits.sessionsPerDay, 86400);
-  const used = await env.DB.prepare("SELECT COALESCE(SUM(length(transcript_json) + COALESCE(length(result_json), 0) + COALESCE(length(brief), 0)), 0) AS n FROM sessions WHERE user_id = ?").bind(uid).first();
+  const used = await env.DB.prepare("SELECT COALESCE(SUM(length(transcript_json) + COALESCE(length(result_json), 0) + COALESCE(length(brief), 0) + COALESCE(length(jd), 0)), 0) AS n FROM sessions WHERE user_id = ?").bind(uid).first();
   if (used.n > MAX_USER_STORAGE) throw new FriendlyError("storage_full", "Your account is full. Delete some old interviews in Home, then try again.", 413);
   const round = b.round === "full" || cfg.rounds[b.round] ? b.round : "hm";
   const family = cfg.roleFamilies[b.family] ? b.family : "general";
@@ -338,9 +338,9 @@ route("POST", "/api/sessions", async ({ env, uid, request, cfg }) => {
   const field = (name) => { const m = new RegExp("^[ \\t]*" + name + "[ \\t]*:[ \\t]*(.+)$", "im").exec(brief); return m ? m[1].trim().slice(0, 200) : ""; };
   const interviewer = (field("INTERVIEWER").split(/[,(]/)[0] || "Interviewer").trim().slice(0, 60);
   const id = randomId("s_");
-  await env.DB.prepare(`INSERT INTO sessions (id, user_id, status, company, role, role_family, level, round, length_min, provider, mode, brief, interviewer, started_at, updated_at)
-    VALUES (?, ?, 'in_call', ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?)`)
-    .bind(id, uid, str(b.company, 200) || field("COMPANY") || "Company", str(b.role, 200) || field("ROLE"), family, level, round, length, ["gemini", "openai"].includes(b.provider) ? b.provider : null, brief, interviewer, now(), now()).run();
+  await env.DB.prepare(`INSERT INTO sessions (id, user_id, status, company, role, role_family, level, round, length_min, provider, mode, brief, jd, interviewer, started_at, updated_at)
+    VALUES (?, ?, 'in_call', ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?)`)
+    .bind(id, uid, str(b.company, 200) || field("COMPANY") || "Company", str(b.role, 200) || field("ROLE"), family, level, round, length, ["gemini", "openai"].includes(b.provider) ? b.provider : null, brief, str(b.jd, 15000).trim() || null, interviewer, now(), now()).run();
   await logEvent(env, uid, "call_started", `${family}/${level}/${round}/${length}`);
   return json({ id, interviewer, roundLabel: roundLabel(cfg, family, round) });
 });
@@ -358,7 +358,7 @@ function sessionOut(s) {
   const parse = (x, d) => { try { return JSON.parse(x) ?? d; } catch { return d; } };
   return {
     id: s.id, status: s.status, company: s.company, role: s.role, family: s.role_family, level: s.level, round: s.round, length: s.length_min,
-    provider: s.provider, mode: s.mode, brief: s.brief, interviewer: s.interviewer, startedAt: s.started_at, endedAt: s.ended_at, updatedAt: s.updated_at,
+    provider: s.provider, mode: s.mode, brief: s.brief, jd: s.jd || "", interviewer: s.interviewer, startedAt: s.started_at, endedAt: s.ended_at, updatedAt: s.updated_at,
     transcript: parse(s.transcript_json, []), events: parse(s.events_json, []), result: parse(s.result_json, null),
     delivery: parse(s.delivery_json, null), camera: parse(s.camera_json, null), scoreError: s.score_error,
   };
@@ -496,7 +496,7 @@ route("POST", "/api/sessions/:id/camera", async ({ env, uid, params, cfg }) => {
 });
 
 /* ---------- analytics + client errors (no content, no keys) ---------- */
-const EVENT_NAMES = new Set(["onboarding_started", "device_check_ok", "device_check_failed", "call_dropped", "backup_mode", "rescored", "report_downloaded", "unsupported_browser"]);
+const EVENT_NAMES = new Set(["onboarding_started", "device_check_ok", "device_check_failed", "call_dropped", "backup_mode", "rescored", "reinterview", "report_downloaded", "unsupported_browser"]);
 route("POST", "/api/events", async ({ env, uid, request }) => {
   await rateLimit(env, uid, "events", 300, 3600);
   const b = await body(request);
