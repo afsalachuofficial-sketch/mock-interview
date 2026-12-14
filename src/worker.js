@@ -297,7 +297,6 @@ route("PUT", "/api/resume", async ({ env, uid, request }) => {
   await logEvent(env, uid, "resume_uploaded");
   return json({ ok: true, chars: text.length });
 });
-route("GET", "/api/resume", async ({ env, uid }) => json({ text: await resumeText(env, uid) }));
 route("DELETE", "/api/resume", async ({ env, uid }) => {
   await env.DB.prepare("DELETE FROM resumes WHERE user_id = ?").bind(uid).run();
   return json({ ok: true });

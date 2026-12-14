@@ -205,7 +205,6 @@ label.ob-agree { font-weight: 600; }
 .transcript p { margin: 8px 0; }
 .transcript .who { font: 700 15px var(--h); }
 .disclaimer { font-size: 14px; color: var(--muted); border-top: 1.5px dashed var(--line); padding-top: 10px; margin-top: 14px; }
-pre { white-space: pre-wrap; font-size: 13px; background: var(--cream); padding: 10px; border-radius: 10px; max-height: 300px; overflow: auto; }
 
 /* ---------- landing ---------- */
 body[data-screen=signin] main { max-width: 1180px; }

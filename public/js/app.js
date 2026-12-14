@@ -193,7 +193,7 @@ function resumePanel(el) {
       <label for="resume-file">${r ? "Replace with a new PDF" : "Choose your resume (PDF)"}</label>
       <input type="file" id="resume-file" accept="application/pdf,.pdf">
       <div data-msg></div>
-      ${r ? `<div class="row-btns"><button type="button" data-view>Check what we read</button><button type="button" data-del>Delete resume</button></div><pre class="hidden" data-text></pre>` : ""}`;
+      ${r ? `<div class="row-btns"><button type="button" data-del>Delete resume</button></div>` : ""}`;
     const msg = el.querySelector("[data-msg]");
     el.querySelector("#resume-file").onchange = async (ev) => {
       const file = ev.target.files[0];
@@ -204,12 +204,6 @@ function resumePanel(el) {
         await refreshMe(); draw();
         showMsg(el.querySelector("[data-msg]"), "Resume saved. The interviewer will use it.", "ok");
       } catch (e) { showMsg(msg, e.message, "err"); }
-    };
-    const v = el.querySelector("[data-view]");
-    if (v) v.onclick = async () => {
-      const pre = el.querySelector("[data-text]");
-      if (pre.classList.contains("hidden")) { const { text } = await api("/api/resume"); pre.textContent = text; }
-      pre.classList.toggle("hidden");
     };
     const d = el.querySelector("[data-del]");
     if (d) d.onclick = async () => {
