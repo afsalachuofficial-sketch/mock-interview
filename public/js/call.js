@@ -3,6 +3,7 @@
    reaches the browser; the server hands out short-lived tokens. */
 import { api, tz, track, reportError } from "./api.js";
 import { $, esc, sleep, fmtTime } from "./ui.js";
+import { roundLabel } from "./scoring.js";
 
 const todayText = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
@@ -45,7 +46,7 @@ class VoiceMeter {
 export class CallSession {
   constructor({ C, info, cameraOn, devices, onEnded }) {
     Object.assign(this, { C, cameraOn, devices, onEnded });
-    this.id = info.id; this.length = info.length; this.round = info.round; this.interviewer = info.interviewer || "Interviewer";
+    this.id = info.id; this.length = info.length; this.round = info.round; this.family = info.family; this.interviewer = info.interviewer || "Interviewer";
     this.transcript = info.transcript || []; this.events = info.events || [];
     this.mode = "live"; this.ended = false; this.dirty = false; this.snapsKept = 0;
     this.title = `${info.company} · ${info.roundLabel}`;
@@ -162,7 +163,7 @@ export class CallSession {
       $("timer").textContent = fmtTime(el) + " / " + fmtTime(total);
       const eng = this.engine;
       if (!eng) return;
-      for (const sw of switches) if (!sw.done && el >= sw.at) { sw.done = true; eng.note(`[Time check: move on to the next round now. At the next natural pause, hand over and continue as the new interviewer.]`, false); }
+      for (const sw of switches) if (!sw.done && el >= sw.at) { sw.done = true; eng.note(`[Time check: move on to the next round now (${roundLabel(this.C, this.family, sw.label)}). At the next natural pause, hand over and continue as the new interviewer. ${sw.label === "skills" ? "Technical and job-knowledge questions belong in this round." : "No technical or job-knowledge questions in this round."}]`, false); }
       if (!this.warned && el >= warnAt) { this.warned = true; eng.note(`[Time check: about ${Math.max(1, Math.round((total - el) / 60))} minutes left. Finish the current topic, ask if they have any questions, then close.]`, false); }
       if (!this.timeUp && el >= total) {
         this.timeUp = true;

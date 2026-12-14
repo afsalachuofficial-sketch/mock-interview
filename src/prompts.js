@@ -14,6 +14,23 @@ const clip = (s, n) => String(s || "").slice(0, n);
 function levelOf(cfg, level) { return cfg.levels[level] || cfg.levels.junior; }
 function familyOf(cfg, family) { return cfg.roleFamilies[family] || cfg.roleFamilies.general; }
 
+/* Which questions a round may ask. Only the skills round (e.g. "Technical discussion") tests job knowledge.
+   Kept in code, keyed by round id, so a config override can't drop it. */
+const NO_TECH = "NO TECHNICAL OR JOB-KNOWLEDGE QUESTIONS in this round. Never quiz concepts, languages, frameworks, tools, coding, SQL, system design, formulas or case problems, and never ask 'how does X work' or 'how would you build or solve X'. If the candidate goes into technical detail, acknowledge it briefly and steer back to this round's topics without a technical follow-up. Those questions belong only to the separate skills round.";
+const ROUND_SCOPE = {
+  hr: `Ask only HR questions: background and career story, motivation, why this company and role, reasons for leaving, culture fit, behavioural questions, expected salary, notice period and availability. ${NO_TECH}`,
+  hm: `Ask about the candidate's own work at the level of what they did, why they decided it, results, teamwork, ownership and failures, plus behavioural questions. ${NO_TECH}`,
+  final: `Ask about motivation, career goals, judgment, values and culture fit. ${NO_TECH}`,
+  skills: "This is the only round where technical and job-knowledge questions belong.",
+};
+export function roundScope(round) { return ROUND_SCOPE[round] || ""; }
+
+function planScope(cfg, family, round) {
+  if (round !== "full") return `Round rules: ${roundScope(round)}`;
+  return "Group the questions under a heading per round, in this order, following each round's rules: " +
+    cfg.fullLoop.map((x) => `${roundLabel(cfg, family, x.round)}: ${roundScope(x.round)}`).join(" ");
+}
+
 export function briefPrompt(cfg, { company, role, jd, family, level, round, resume, tz }) {
   const L = levelOf(cfg, level), F = familyOf(cfg, family);
   return `You are preparing a realistic mock interview for a job seeker. From what you know about the company "${clip(company, 200)}" (what it does, business model, size, recent news, competitors, culture), write a short company summary. Then put it in an interview brief in EXACTLY this plain-text format, filling every section. Be specific and factual; if you don't know something, say so instead of inventing it.
@@ -26,7 +43,7 @@ ABOUT THE COMPANY: (5-8 lines, including recent news)
 WHAT THE ROLE NEEDS: (from the JD)
 MUST-HAVES: (the 2-3 most critical skills from the JD)
 CANDIDATE FIT AND GAPS: (compare the resume with the JD: strong matches, and gaps an interviewer would probe. If there is no resume, say so)
-QUESTION PLAN: (8-12 questions in order, each with what it tests and what a strong answer needs. Suit them to the ${roundLabel(cfg, family, round)} round, the ${F.label} field, and a candidate who is ${L.who})
+QUESTION PLAN: (8-12 questions in order, each with what it tests and what a strong answer needs. Suit them to the ${roundLabel(cfg, family, round)} round, the ${F.label} field, and a candidate who is ${L.who}. ${planScope(cfg, family, round)})
 RED FLAGS TO PROBE: (anything in the resume a sharp interviewer would question)
 
 ${todayLine(tz)}
@@ -63,12 +80,12 @@ export function interviewerSystemPrompt(cfg, s, resume, tz) {
     roundText = `This is a FULL LOOP: several back-to-back rounds in one call, each with a different interviewer. Run them in this order, switching only when the system tells you to:\n` +
       cfg.fullLoop.map((x, i) => {
         const r = roundSpec(cfg, s.role_family, x.round);
-        return `${i + 1}. ${r.label} (about ${Math.round(x.share * s.length_min)} min). You play ${r.interviewer}. ${r.style}`;
+        return `${i + 1}. ${r.label} (about ${Math.round(x.share * s.length_min)} min). You play ${r.interviewer}. ${r.style} ${roundScope(x.round)}`;
       }).join("\n") +
-      `\nWhen switching rounds, briefly hand over ("Thanks, I'll hand you over to my colleague...") and continue as the new interviewer with a new name and title.`;
+      `\nWhen switching rounds, briefly hand over ("Thanks, I'll hand you over to my colleague...") and continue as the new interviewer with a new name and title. Each round's rules above override the brief: in each round skip any planned question that breaks them.`;
   } else {
     const r = roundSpec(cfg, s.role_family, s.round);
-    roundText = `ROUND: ${r.label}. You are ${r.interviewer}.\n${r.style}`;
+    roundText = `ROUND: ${r.label}. You are ${r.interviewer}.\n${r.style}\nROUND RULES (these override the brief: skip any planned question that breaks them): ${roundScope(s.round)}`;
   }
   const voiceText = gender ? `\n\nYOUR VOICE: you speak with a ${gender} voice, so you are a ${gender} interviewer with a ${gender} name.${s.round === "full" ? ` The voice cannot change during the call, so every colleague you hand over to is also ${gender}, with a ${gender} name.` : ""}` : "";
   return `${todayLine(tz)}

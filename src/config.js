@@ -109,8 +109,8 @@ export const DEFAULT_CONFIG = {
     tech: {
       label: "Software and IT",
       hmSkills: [
-        { id: "projects", name: "Depth on own projects" },
-        { id: "fundamentals", name: "Technical fundamentals" },
+        { id: "projects", name: "Own projects: role, decisions and results" },
+        { id: "impact", name: "Results and impact" },
         { id: "problem", name: "Problem solving" },
         { id: "ownership", name: "Ownership and teamwork" },
       ],
@@ -129,8 +129,8 @@ export const DEFAULT_CONFIG = {
     data: {
       label: "Data and analytics",
       hmSkills: [
-        { id: "projects", name: "Depth on own analyses" },
-        { id: "fundamentals", name: "Stats, SQL and tools" },
+        { id: "projects", name: "Own analyses: role, decisions and results" },
+        { id: "impact", name: "Results backed by numbers" },
         { id: "insight", name: "Turning data into decisions" },
         { id: "stakeholders", name: "Working with stakeholders" },
       ],
@@ -212,7 +212,7 @@ export const DEFAULT_CONFIG = {
         { id: "campaigns", name: "Campaign ownership" },
         { id: "impact", name: "Results backed by numbers" },
         { id: "audience", name: "Audience understanding" },
-        { id: "channels", name: "Channel and tool knowledge" },
+        { id: "stakeholders", name: "Working with other teams" },
       ],
       skillsRound: {
         label: "Marketing case",
@@ -249,7 +249,7 @@ export const DEFAULT_CONFIG = {
     finance: {
       label: "Finance and accounting",
       hmSkills: [
-        { id: "fundamentals", name: "Finance fundamentals" },
+        { id: "ownership", name: "Ownership and scope" },
         { id: "accuracy", name: "Accuracy and controls" },
         { id: "impact", name: "Results backed by numbers" },
         { id: "stakeholders", name: "Working with stakeholders" },
@@ -341,7 +341,7 @@ export const DEFAULT_CONFIG = {
         { id: "practical", name: "Salary and availability handling" },
       ],
     },
-    hm: { label: "Hiring manager", interviewer: "the hiring manager this role reports to", style: "Hiring-manager deep dive. Pick the candidate's 2-3 most relevant claims or projects and drill down: what exactly they did, results, trade-offs, what went wrong and what they learned. Ask at least one question about a failure or mistake.", skills: "family" },
+    hm: { label: "Hiring manager", interviewer: "the hiring manager this role reports to", style: "Hiring-manager round, not a technical round. Pick the candidate's 2-3 most relevant claims or projects and drill down on their own part: what exactly they did, why they made the calls they made, results, working with others, what went wrong and what they learned. Ask at least one question about a failure or mistake. Stay at the level of ownership, decisions and impact; do not quiz job knowledge.", skills: "family" },
     skills: { label: "Skills round", interviewer: "family", style: "family", skills: "family" },
     final: {
       label: "Final / leadership",
