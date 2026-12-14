@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+Guidance for Claude (and humans) working in this repo. This repo is public: never add personal data, real account values or secrets.
+
+## What this is
+
+Mock Interview: users practise job interviews out loud with an AI interviewer, then get a scored report with quotes from their own answers. Users sign in with Google and bring their own AI key (Gemini, OpenAI or Claude).
+
+## Architecture
+
+One Cloudflare Worker serves everything (free plan is enough).
+
+| Path | Role |
+|---|---|
+| `public/` | Static app: plain HTML, CSS, JS modules. No build step, no third-party scripts. |
+| `public/_headers` | Strict CSP and security headers. No inline scripts or styles. |
+| `public/js/app.js` | Screens: onboarding, home, setup, settings, report. |
+| `public/js/call.js` | Live call: Gemini Live / OpenAI Realtime engines, backup voice mode. |
+| `public/js/scoring.js` | Combines scoring runs, verifies quotes against the transcript. |
+| `public/js/pdf.js`, `public/vendor/pdfjs/` | Resume PDF text extraction in the browser (pdf.js, copied by `npm run vendor`). |
+| `src/worker.js` | API routes, auth, CSRF checks, rate limits, daily retention cron (`scheduled`). |
+| `src/providers.js` | Calls to Gemini, OpenAI, Anthropic with the user's key; model discovery; live tokens. |
+| `src/prompts.js` | Brief, interviewer and scoring prompts. |
+| `src/config.js` | Models, role families, levels, rounds, scoring, limits. Any top-level key can be overridden at runtime with a row in the D1 `config` table. |
+| `src/security.js` | AES-GCM key encryption, session cookie signing, ids. |
+| `migrations/` | D1 schema. |
+| `test/` | `node --test` unit tests. |
+
+## Run locally
+
+```bash
+npm install
+npm run vendor
+cp .dev.vars.example .dev.vars   # fill in random secrets
+npm run db:init:local
+npm run dev                      # http://localhost:8787
+```
+
+For local testing without Google, add `DEV_LOGIN=1` to `.dev.vars` and open `/api/auth/dev`. It only works on localhost. Never set `DEV_LOGIN` in production.
+
+## Deploy
+
+```bash
+npm test
+npx wrangler deploy
+npx wrangler secret list            # expect GOOGLE_CLIENT_SECRET, KEY_ENCRYPTION_SECRET, SESSION_SECRET
+npx wrangler d1 migrations apply mock-interview --remote   # after adding a migration
+```
+
+`wrangler.jsonc` in the repo holds placeholders (`REPLACE_ME`, zero `database_id`). Real values are filled in locally before deploying and must never be committed.
+
+## Key decisions
+
+- Bring your own key. Gemini and OpenAI give live voice; Claude has no realtime voice API, so Claude-only users run calls in backup voice mode (browser speech + text model).
+- Users' API keys are encrypted with AES-GCM in D1 and never sent to the browser. The browser only gets short-lived live tokens (Gemini ephemeral token, OpenAI client secret).
+- Google sign-in uses the OAuth code flow with PKCE and a signed HttpOnly cookie. State-changing requests need a same-origin `Origin` and `X-Requested-With: mi`.
+- Strict CSP, no inline scripts.
+- Prompts and model lists live in `src/config.js` so they can be changed without code edits.
+- No personal data of the owner anywhere in the repo (a test checks the config).
+
+## Gotchas learned
+
+- Gemini ephemeral tokens: `POST v1alpha/auth_tokens`. The REST body uses `bidiGenerateContentSetup` (plus `fieldMask`), not the SDK's `liveConnectConstraints`, which Google rejects with "Unknown name". With an empty `fieldMask` the token's setup replaces the browser's setup entirely, so keep `fieldMask` listing only the locked fields.
+- Live voice failures must show the reason on the call screen. Never fall back to backup voice mode silently. Google's error detail is logged to the D1 `errors` table (`kind = 'live_token'`).
+- `HEAD` requests to API routes return 403 (CSRF check). Test routes with `GET`.
+- Brave blocks the browser speech APIs that backup voice mode needs. Test in Chrome or Edge.
+
+## Conventions
+
+- Run `npm test` before every deploy.
+- Never commit real values in `wrangler.jsonc` vars or `database_id`, and never commit `.dev.vars` or `.env`.
+- Keep changes small and in the existing plain-JS style; no frameworks or bundlers.
+- Work only inside this repo. Don't read or modify files outside it.

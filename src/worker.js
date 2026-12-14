@@ -431,8 +431,14 @@ route("POST", "/api/sessions/:id/live", async ({ env, uid, params, request, cfg 
   if (!models.live) return json({ provider: null, system, reason: "no_live_model" });
   await env.DB.prepare("UPDATE sessions SET provider = ? WHERE id = ?").bind(provider, s.id).run();
   if (provider === "gemini") {
-    const setup = { systemInstruction: { parts: [{ text: system }] }, responseModalities: ["AUDIO"], sessionResumption: {}, inputAudioTranscription: {}, outputAudioTranscription: {} };
-    const t = await geminiLiveToken(key, models.live, s.length_min, setup);
+    const setup = { systemInstruction: { parts: [{ text: system }] }, generationConfig: { responseModalities: ["AUDIO"] } };
+    let t;
+    try { t = await geminiLiveToken(key, models.live, s.length_min, setup); }
+    catch (e) {
+      try { await env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (?, ?, ?, ?)").bind(uid, "live_token", `${models.live}: ${e.code} ${e.detail || ""}`.slice(0, 500), now()).run(); } catch { /* never block */ }
+      if (e.detail) e.message = `Google refused live voice (${e.detail.replace(/\s+/g, " ").slice(0, 120)})`;
+      throw e;
+    }
     return json({ provider, model: models.live, token: t.token, expiresAt: t.expiresAt, system, voiceName: cfg.models.gemini.voiceName, wsUrls: cfg.models.gemini.liveWs });
   }
   const M = cfg.models.openai;
@@ -490,7 +496,7 @@ route("POST", "/api/sessions/:id/camera", async ({ env, uid, params, cfg }) => {
 });
 
 /* ---------- analytics + client errors (no content, no keys) ---------- */
-const EVENT_NAMES = new Set(["onboarding_started", "device_check_ok", "device_check_failed", "demo_started", "call_dropped", "backup_mode", "rescored", "report_downloaded", "unsupported_browser"]);
+const EVENT_NAMES = new Set(["onboarding_started", "device_check_ok", "device_check_failed", "call_dropped", "backup_mode", "rescored", "report_downloaded", "unsupported_browser"]);
 route("POST", "/api/events", async ({ env, uid, request }) => {
   await rateLimit(env, uid, "events", 300, 3600);
   const b = await body(request);

@@ -97,7 +97,6 @@ $("btn-key-next").onclick = () => showStep("resume");
 $("btn-resume-skip").onclick = () => showStep("devices");
 $("btn-resume-next").onclick = () => showStep("devices");
 $("btn-onboard-done").onclick = async () => { await finishOnboarding(); go("home"); };
-$("btn-demo").onclick = async () => { await finishOnboarding(); startDemo(); };
 async function finishOnboarding() { try { await api("/api/me/profile", { method: "POST", body: { onboarded: true } }); await refreshMe(); } catch { /* ignore */ } }
 
 function familySelect(sel, value) { fillSelect(sel, Object.entries(C.roleFamilies).map(([k, v]) => [k, v.label]), value || "tech"); }
@@ -204,7 +203,6 @@ function resumePanel(el) {
 let HISTORY = [];
 async function renderHome() {
   $("btn-new").onclick = () => go("setup");
-  $("btn-demo-home").onclick = () => startDemo();
   try { HISTORY = await api("/api/sessions"); } catch (e) { showMsg($("global-msg"), e.message, "err"); HISTORY = []; }
   const tb = $("history-table").querySelector("tbody");
   tb.innerHTML = "";
@@ -336,26 +334,6 @@ $("btn-start").onclick = async () => {
   } catch (e) { showMsg($("setup-msg"), e.message, "err"); }
   finally { $("btn-start").disabled = false; }
 };
-
-/* ---------- demo: a short HR screen with a ready-made brief, no research needed ---------- */
-async function startDemo() {
-  if (!ME.keys.length) { go("settings"); showMsg($("global-msg"), "Add an AI key first, then try the demo.", "err"); return; }
-  track("demo_started");
-  const fam = C.roleFamilies[ME.profile.family || "general"] || C.roleFamilies.general;
-  const brief = `COMPANY: Northwind Labs (a made-up company for practice)
-ROLE: ${fam.label} role
-INTERVIEWER: Ananya Rao, Talent Acquisition Lead
-ABOUT THE COMPANY: Northwind Labs is a fictional, mid-sized company used for practice. Treat it as a growing business that hires across teams.
-WHAT THE ROLE NEEDS: Clear communication, relevant skills for ${fam.label}, and a willingness to learn.
-MUST-HAVES: Clear communication; motivation for the role; one solid example from their own experience
-CANDIDATE FIT AND GAPS: Use the resume if there is one. Otherwise ask the candidate to describe their background.
-QUESTION PLAN: 1. Tell me about yourself. 2. Why are you interested in this kind of role? 3. Tell me about something you worked on that you're proud of. What was your part? 4. Tell me about a time something went wrong and what you did. 5. Do you have any questions for me?
-RED FLAGS TO PROBE: Vague answers with no example.`;
-  try {
-    const info = await api("/api/sessions", { method: "POST", body: { company: "Northwind Labs (demo)", role: fam.label, family: ME.profile.family || "general", level: ME.profile.level || "fresher", round: "hr", length: 5, brief } });
-    await runCall({ ...info, company: "Northwind Labs (demo)", round: "hr", length: 5, family: ME.profile.family || "general" });
-  } catch (e) { go("home"); showMsg($("global-msg"), e.message, "err"); }
-}
 
 async function runCall(info) {
   stopChecks();

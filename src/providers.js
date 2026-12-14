@@ -12,6 +12,10 @@ async function providerError(provider, r) {
   let detail = "";
   try { const j = await r.json(); detail = j.error?.message || j.error?.type || JSON.stringify(j).slice(0, 200); } catch { /* ignore */ }
   const name = PROVIDER_NAMES[provider];
+  const err = classify();
+  err.detail = `${r.status} ${detail}`.slice(0, 300);
+  return err;
+  function classify() {
   if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key|API_KEY|invalid.*key/i.test(detail))) {
     return new FriendlyError("key_invalid", `${name} rejected your API key. Open Settings, paste the key again (no spaces) and press Test key.`);
   }
@@ -23,6 +27,7 @@ async function providerError(provider, r) {
   if (r.status === 404) return new FriendlyError("model_missing", `${name} doesn't offer this model to your key. We'll try another one.`, 404);
   if (r.status >= 500) return new FriendlyError("provider_down", `${name} is having trouble right now. Try again in a few minutes.`, 503);
   return new FriendlyError("provider_error", `${name} couldn't complete the request. Try again; if it keeps failing, try another provider.`, 502);
+  }
 }
 
 async function timedFetch(url, init, seconds) {
@@ -184,9 +189,20 @@ export async function geminiLiveToken(key, model, lengthMin, setup) {
     uses: 1,
     expireTime: new Date(now + (Number(lengthMin) + 15) * 60e3).toISOString(), // call length + 15 min for reconnects
     newSessionExpireTime: new Date(now + 2 * 60e3).toISOString(),             // must start within 2 min
-    liveConnectConstraints: config ? { model: "models/" + model, config } : { model: "models/" + model },
+    // REST shape: the token carries a BidiGenerateContentSetup. fieldMask locks only these fields;
+    // everything else (voice activity, resumption handle, compression) comes from the browser's setup.
+    bidiGenerateContentSetup: { model: "models/" + model, ...(config || {}) },
+    fieldMask: config ? "model,systemInstruction,generationConfig.responseModalities" : "model",
   });
-  const call = (b) => timedFetch(`${GEMINI}/auth_tokens`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(b) }, 20);
+  // Ephemeral tokens live on v1alpha; v1beta is a fallback in case Google moves them.
+  const call = async (b) => {
+    let res;
+    for (const v of ["v1alpha", "v1beta"]) {
+      res = await timedFetch(`https://generativelanguage.googleapis.com/${v}/auth_tokens`, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(b) }, 20);
+      if (res.ok || ![400, 404].includes(res.status)) return res;
+    }
+    return res;
+  };
   // Lock the token to our interviewer setup. If Google rejects the config shape, fall back to a model-only lock.
   let body = make(setup);
   let r = await call(body);

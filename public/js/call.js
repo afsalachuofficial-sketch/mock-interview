@@ -114,7 +114,7 @@ export class CallSession {
     } catch (e) {
       this.log("live_failed: " + e.message);
       if (this.engine) { try { this.engine.stop(); } catch { /* ignore */ } }
-      await this.switchToBackup(this.forceBackup ? "Starting voice mode…" : "Live voice couldn't start, so we switched to backup voice mode. It works, but it can't interrupt you.");
+      await this.switchToBackup(this.forceBackup ? "Starting voice mode…" : `Live voice couldn't start: ${e.message}. We switched to backup voice mode. It works, but it's slower and uses your browser's voice.`);
     }
     if (this.cameraOn) this.startSnapshots();
   }
