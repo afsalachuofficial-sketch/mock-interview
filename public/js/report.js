@@ -18,7 +18,8 @@ export async function scoreSession(C, id, msgEl, onDone) {
     const tick = setInterval(() => showBusy(msgEl, `Scoring your interview… ${Math.round((Date.now() - t0) / 1000)} s (usually 20 to 40 s)`), 1000);
     showBusy(msgEl, "Scoring your interview…");
     const passes = Array.from({ length: n }, () => api(`/api/sessions/${id}/score-run`, { method: "POST", body: { tz: tz() } }));
-    const camP = api(`/api/sessions/${id}/camera`, { method: "POST", body: {} }).catch(() => ({ notes: ["Camera tips aren't available this time."], setup: [] }));
+    // Voice-only interviews have no camera, so no camera notes.
+    const camP = rec.callType === "voice" ? Promise.resolve(null) : api(`/api/sessions/${id}/camera`, { method: "POST", body: {} }).catch(() => ({ notes: ["Camera tips aren't available this time."], setup: [] }));
     const settled = await Promise.allSettled(passes);
     const runs = [];
     let lastErr, model = "", provider = "";
@@ -54,7 +55,7 @@ export function reportHTML(C, rec, trend) {
   const level = C.levels[rec.level]?.label || "";
   const fam = C.roleFamilies[rec.family]?.label || "";
   let h = `<div class="card"><h2>${esc(rec.company)} · ${esc(roundLabel(C, rec.family, rec.round))}</h2>
-    <div class="hint">${esc(date)} · ${mins} min · ${esc(fam)} · ${esc(level)} · interviewer: ${esc(rec.interviewer)}${rec.mode === "backup" ? " · backup voice mode" : ""}</div>`;
+    <div class="hint">${esc(date)} · ${mins} min · ${esc(fam)} · ${esc(level)} · interviewer: ${esc(rec.interviewer)}${rec.callType === "voice" ? " · voice only" : rec.callType === "video" ? " · video" : ""}${rec.mode === "backup" ? " · backup voice mode" : ""}</div>`;
   if (r) {
     const pct = (x) => Math.max(0, Math.min(100, (Number(x) / 5) * 100));
     h += `<div class="verdict-box">
@@ -87,7 +88,7 @@ export function reportHTML(C, rec, trend) {
     h += `<div class="card"><h2>Follow-up questions to practise</h2><ul class="tight">${r.struggledFollowups.map((p) => `<li>${esc(p)}</li>`).join("") || "<li>None noted</li>"}</ul></div>`;
   }
   if (rec.delivery || rec.camera) {
-    h += `<div class="card"><h2>Voice and camera <span class="hint">· advice only, not scored</span></h2>`;
+    h += `<div class="card"><h2>${rec.camera ? "Voice and camera" : "Voice"} <span class="hint">· advice only, not scored</span></h2>`;
     if (rec.delivery) h += `<h3>Voice</h3><ul class="tight">${rec.delivery.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul><p class="hint">${esc(rec.delivery.note)}</p>`;
     if (rec.camera) h += `<h3>Camera</h3><ul class="tight">${(rec.camera.notes || []).concat(rec.camera.setup || []).map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
     h += `</div>`;

@@ -238,7 +238,7 @@ async function renderHome() {
     row.className = "irow";
     const key = Object.entries(C.scoring.verdictLabels).find(([, v]) => v === s.verdict)?.[0];
     const score = s.total != null ? " · " + Number(s.total).toFixed(1) + " / 5" : "";
-    row.innerHTML = `<span><strong>${esc(s.company || "-")} · ${esc(roundLabel(C, s.family, s.round))}</strong><small>${esc(new Date(s.startedAt).toLocaleDateString())}${score}</small></span><span class="pill ${verdictClass(key)}">${esc(s.verdict || statusText[s.status] || "-")}</span>`;
+    row.innerHTML = `<span><strong>${esc(s.company || "-")} · ${esc(roundLabel(C, s.family, s.round))}</strong><small>${esc(new Date(s.startedAt).toLocaleDateString())}${s.callType ? " · " + esc(TYPE_LABEL[s.callType] || "") : ""}${score}</small></span><span class="pill ${verdictClass(key)}">${esc(s.verdict || statusText[s.status] || "-")}</span>`;
     row.onclick = () => openReport(s.id);
     list.appendChild(row);
   }
@@ -308,7 +308,8 @@ function drawProviderSelects() {
 /* =====================================================================
    Setup
    ===================================================================== */
-const setup = { round: "hm", length: null };
+const setup = { round: "hm", length: null, type: null }; // type: "video" (camera on) or "voice" (no camera)
+const TYPE_LABEL = { video: "Video interview", voice: "Voice only" };
 let PREFILL = null; // a past interview to copy into the setup form (Re-interview)
 function renderSetup() {
   if (!ME.keys.length) { go("settings"); showMsg($("global-msg"), "Add an AI key first.", "err"); return; }
@@ -321,6 +322,10 @@ function renderSetup() {
     $("brief").classList.toggle("hidden", !$("brief").value.trim());
   }
   setup.length = setup.length || C.defaultLength;
+  setup.type = TYPE_LABEL[p?.callType] ? p.callType : ME.consent.camera ? "video" : "voice";
+  showMsg($("type-msg"), "");
+  // Video needs the camera switch on. If it's off, fall back to voice and explain.
+  if (setup.type === "video" && !ME.consent.camera) { setup.type = "voice"; askCamera(); }
   familySelect($("q-family"), p ? p.family : ME.profile.family); levelSelect($("q-level"), p ? p.level : ME.profile.level);
   $("q-family").onchange = renderSegs;
   renderSegs();
@@ -345,6 +350,25 @@ function renderSegs() {
     const b = document.createElement("button"); b.type = "button"; b.textContent = m + " min"; b.className = setup.length === m ? "on" : "";
     b.onclick = () => { setup.length = m; renderSegs(); }; ls.appendChild(b);
   }
+  const ts = $("type-seg"); ts.innerHTML = "";
+  for (const [id, label] of Object.entries(TYPE_LABEL)) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = setup.type === id ? "on" : "";
+    b.onclick = () => (id === "video" && !ME.consent.camera ? askCamera() : setType(id)); ts.appendChild(b);
+  }
+}
+function setType(id) {
+  if (setup.type === id) return;
+  setup.type = id; showMsg($("type-msg"), ""); renderSegs();
+  if (!$("card-precall").classList.contains("hidden")) showPrecall();
+}
+// Camera consent is off: explain what turning it on means before doing it.
+function askCamera() {
+  const el = $("type-msg");
+  el.innerHTML = `<div class="msg info">Your camera is off in Settings, so this interview is voice only. A video interview sends camera pictures to Google Gemini during the call and keeps up to 6 small snapshots for 30 days for camera tips. <button type="button" id="btn-cam-on">Turn on camera and use video</button></div>`;
+  $("btn-cam-on").onclick = async () => {
+    try { await api("/api/me/camera", { method: "POST", body: { camera: true } }); await refreshMe(); setType("video"); }
+    catch (e) { showMsg(el, e.message, "err"); }
+  };
 }
 $("btn-gen-brief").onclick = async () => {
   const company = $("q-company").value.trim(), jd = $("q-jd").value.trim();
@@ -364,10 +388,11 @@ $("btn-gen-brief").onclick = async () => {
 function showPrecall() {
   $("card-precall").classList.remove("hidden");
   stopChecks();
-  const d = new DeviceCheck($("precall-devices"), { camera: ME.consent.camera }); activeChecks.push(d); d.mount();
+  const video = setup.type === "video";
+  const d = new DeviceCheck($("precall-devices"), { camera: video }); activeChecks.push(d); d.mount();
   const live = ME.profile.liveProvider && ME.keys.some((k) => k.provider === ME.profile.liveProvider && k.live);
   $("start-note").textContent = live
-    ? `Live voice with ${PROVIDER_LABEL[ME.profile.liveProvider]}. Your voice${ME.consent.camera ? " and camera pictures" : ""} go to ${PROVIDER_LABEL[ME.profile.liveProvider]} during the call. The transcript saves every few seconds.`
+    ? `Live voice with ${PROVIDER_LABEL[ME.profile.liveProvider]}. ${video ? "Video interview. Your voice and camera pictures" : "Voice only, the camera stays off. Your voice"} go to ${PROVIDER_LABEL[ME.profile.liveProvider]} during the call. The transcript saves every few seconds.`
     : "No live voice key, so this call uses backup voice mode (Chrome or Edge on a computer; the interviewer can't interrupt). Add a Gemini key in Settings for live voice.";
   if (isIOS()) $("start-note").textContent += " On iPhone or iPad, keep the screen on and this tab open during the call.";
 }
@@ -377,7 +402,7 @@ $("btn-start").onclick = async () => {
   if (brief.length < 50) return showMsg($("setup-msg"), "Prepare the interview brief first (step 3).", "err");
   $("btn-start").disabled = true;
   try {
-    const info = await api("/api/sessions", { method: "POST", body: { company: $("q-company").value.trim(), role: $("q-role").value.trim(), family: $("q-family").value, level: $("q-level").value, round: setup.round, length: setup.length, brief, jd: $("q-jd").value.trim() } });
+    const info = await api("/api/sessions", { method: "POST", body: { company: $("q-company").value.trim(), role: $("q-role").value.trim(), family: $("q-family").value, level: $("q-level").value, round: setup.round, length: setup.length, callType: setup.type, brief, jd: $("q-jd").value.trim() } });
     showMsg($("setup-msg"), "");
     await runCall({ ...info, company: $("q-company").value.trim(), round: setup.round, length: setup.length, family: $("q-family").value });
   } catch (e) { showMsg($("setup-msg"), e.message, "err"); }
@@ -388,7 +413,7 @@ async function runCall(info) {
   stopChecks();
   const sess = new CallSession({
     C, info: { ...info, provider: ME.profile.liveProvider || null, forceBackup: !ME.keys.some((k) => k.live) },
-    cameraOn: !!ME.consent.camera, devices: savedDevices(),
+    cameraOn: info.callType === "video" && !!ME.consent.camera, devices: savedDevices(),
     onEnded: (id) => openReport(id, true),
   });
   try { await sess.start(); }

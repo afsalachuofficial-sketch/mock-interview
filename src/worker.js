@@ -337,20 +337,22 @@ route("POST", "/api/sessions", async ({ env, uid, request, cfg }) => {
   if (brief.length < 50) throw new FriendlyError("brief_missing", "Create the brief first.");
   const field = (name) => { const m = new RegExp("^[ \\t]*" + name + "[ \\t]*:[ \\t]*(.+)$", "im").exec(brief); return m ? m[1].trim().slice(0, 200) : ""; };
   const interviewer = (field("INTERVIEWER").split(/[,(]/)[0] || "Interviewer").trim().slice(0, 60);
+  // Video needs camera consent; anything else is voice only.
+  const callType = b.callType === "video" && u.camera_consent ? "video" : "voice";
   const id = randomId("s_");
-  await env.DB.prepare(`INSERT INTO sessions (id, user_id, status, company, role, role_family, level, round, length_min, provider, mode, brief, jd, interviewer, started_at, updated_at)
-    VALUES (?, ?, 'in_call', ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?)`)
-    .bind(id, uid, str(b.company, 200) || field("COMPANY") || "Company", str(b.role, 200) || field("ROLE"), family, level, round, length, ["gemini", "openai"].includes(b.provider) ? b.provider : null, brief, str(b.jd, 15000).trim() || null, interviewer, now(), now()).run();
+  await env.DB.prepare(`INSERT INTO sessions (id, user_id, status, company, role, role_family, level, round, length_min, provider, mode, brief, jd, interviewer, call_type, started_at, updated_at)
+    VALUES (?, ?, 'in_call', ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?)`)
+    .bind(id, uid, str(b.company, 200) || field("COMPANY") || "Company", str(b.role, 200) || field("ROLE"), family, level, round, length, ["gemini", "openai"].includes(b.provider) ? b.provider : null, brief, str(b.jd, 15000).trim() || null, interviewer, callType, now(), now()).run();
   await logEvent(env, uid, "call_started", `${family}/${level}/${round}/${length}`);
-  return json({ id, interviewer, gender: interviewerGender(brief), roundLabel: roundLabel(cfg, family, round) });
+  return json({ id, interviewer, callType, gender: interviewerGender(brief), roundLabel: roundLabel(cfg, family, round) });
 });
 
 route("GET", "/api/sessions", async ({ env, uid }) => {
-  const rows = (await env.DB.prepare("SELECT id, status, company, role, role_family, level, round, length_min, started_at, result_json FROM sessions WHERE user_id = ? ORDER BY started_at DESC LIMIT 100").bind(uid).all()).results || [];
+  const rows = (await env.DB.prepare("SELECT id, status, company, role, role_family, level, round, length_min, call_type, started_at, result_json FROM sessions WHERE user_id = ? ORDER BY started_at DESC LIMIT 100").bind(uid).all()).results || [];
   return json(rows.map((r) => {
     let total = null, verdict = null;
     try { const res = JSON.parse(r.result_json || "null"); if (res) { total = res.total; verdict = res.verdict; } } catch { /* ignore */ }
-    return { id: r.id, status: r.status, company: r.company, role: r.role, family: r.role_family, level: r.level, round: r.round, length: r.length_min, startedAt: r.started_at, total, verdict };
+    return { id: r.id, status: r.status, company: r.company, role: r.role, family: r.role_family, level: r.level, round: r.round, length: r.length_min, callType: r.call_type, startedAt: r.started_at, total, verdict };
   }));
 });
 
@@ -358,7 +360,7 @@ function sessionOut(s) {
   const parse = (x, d) => { try { return JSON.parse(x) ?? d; } catch { return d; } };
   return {
     id: s.id, status: s.status, company: s.company, role: s.role, family: s.role_family, level: s.level, round: s.round, length: s.length_min,
-    provider: s.provider, mode: s.mode, brief: s.brief, jd: s.jd || "", interviewer: s.interviewer, startedAt: s.started_at, endedAt: s.ended_at, updatedAt: s.updated_at,
+    provider: s.provider, mode: s.mode, callType: s.call_type, brief: s.brief, jd: s.jd || "", interviewer: s.interviewer, startedAt: s.started_at, endedAt: s.ended_at, updatedAt: s.updated_at,
     transcript: parse(s.transcript_json, []), events: parse(s.events_json, []), result: parse(s.result_json, null),
     delivery: parse(s.delivery_json, null), camera: parse(s.camera_json, null), scoreError: s.score_error,
   };
@@ -408,7 +410,8 @@ route("DELETE", "/api/sessions/:id", async ({ env, uid, params }) => {
 route("POST", "/api/sessions/:id/snapshot", async ({ env, uid, params, request, cfg }) => {
   const u = await getUser(env, uid);
   if (!u.camera_consent) throw new FriendlyError("camera_off", "Camera is off in your settings.", 403);
-  await getSession(env, uid, params.id);
+  const s = await getSession(env, uid, params.id);
+  if (s.call_type === "voice") throw new FriendlyError("voice_only", "This is a voice-only interview.", 403);
   const b = await body(request);
   const d = typeof b.dataUrl === "string" ? b.dataUrl : "";
   if (d.length > 80000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d)) throw new FriendlyError("bad_image", "Bad image.");
@@ -486,7 +489,8 @@ route("POST", "/api/sessions/:id/score-run", async ({ env, uid, params, request,
 });
 
 route("POST", "/api/sessions/:id/camera", async ({ env, uid, params, cfg }) => {
-  await getSession(env, uid, params.id);
+  const s = await getSession(env, uid, params.id);
+  if (s.call_type === "voice") return json(null);
   await rateLimit(env, uid, "ai", cfg.limits.aiCallsPerHour, 3600);
   const snaps = ((await env.DB.prepare("SELECT data_url FROM snapshots WHERE session_id = ? AND user_id = ? ORDER BY id").bind(params.id, uid).all()).results || []).map((x) => x.data_url);
   if (!snaps.length) return json({ notes: ["Camera was off, so there are no camera notes."], setup: [] });

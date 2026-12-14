@@ -90,7 +90,7 @@ export function interviewerSystemPrompt(cfg, s, resume, tz) {
   const voiceText = gender ? `\n\nYOUR VOICE: you speak with a ${gender} voice, so you are a ${gender} interviewer with a ${gender} name.${s.round === "full" ? ` The voice cannot change during the call, so every colleague you hand over to is also ${gender}, with a ${gender} name.` : ""}` : "";
   return `${todayLine(tz)}
 
-${cfg.interviewerRules}${voiceText}
+${s.call_type === "voice" ? cfg.interviewerRules.replace("by video call", "by voice call (audio only, no video)") : cfg.interviewerRules}${voiceText}
 
 CANDIDATE LEVEL: ${L.who}. ${L.probe} Hold them to the bar of ${L.bar}.
 

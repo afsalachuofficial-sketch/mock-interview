@@ -18,3 +18,8 @@ test("only the skills round allows technical questions, in every family", () => 
 test("hiring-manager skills no longer score technical fundamentals", () => {
   for (const [k, f] of Object.entries(C.roleFamilies)) assert.ok(!f.hmSkills.some((s) => s.id === "fundamentals"), k);
 });
+
+test("voice-only interviews tell the interviewer there is no video", () => {
+  assert.match(interviewerSystemPrompt(C, { ...sess("hm", "tech"), call_type: "voice" }, "", "UTC"), /by voice call \(audio only, no video\)/);
+  assert.match(interviewerSystemPrompt(C, { ...sess("hm", "tech"), call_type: "video" }, "", "UTC"), /by video call/);
+});
