@@ -182,6 +182,24 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; }
 th, td { text-align: left; padding: 11px 10px; border-bottom: 1.5px dashed var(--line); vertical-align: top; }
 th { font: 700 13px var(--h); color: var(--muted); }
 ul.tight { margin: 6px 0; padding-left: 22px; }
+.ob-intro { font: 700 18px/1.4 var(--h); margin: 4px 0 14px; }
+.ob-facts { list-style: none; margin: 0 0 6px; padding: 0; }
+.ob-facts li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1.5px dashed var(--line); }
+.ob-facts svg { width: 34px; height: 34px; flex: none; padding: 4px; border-radius: 8px; background: var(--yel); fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ob-facts li:nth-child(2) svg { background: var(--pink); }
+.ob-facts li:nth-child(3) svg { background: var(--teal); }
+details.ob-more { border: 0; padding: 0; margin: 8px 0 14px; }
+details.ob-more[open] { background: none; }
+details.ob-more summary { cursor: pointer; font: 600 15px var(--h); text-decoration: underline; text-underline-offset: 3px; }
+details.ob-more p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+label.ob-agree { font-weight: 600; }
+.switch-card { display: flex; gap: 14px; align-items: flex-start; margin: 14px 0; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--paper); cursor: pointer; }
+.switch-card b { display: block; font-family: var(--h); }
+.switch-card input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 2px 0 0; border: 1.5px solid var(--ink); border-radius: 13px; background: var(--soft); cursor: pointer; transition: background-color .2s; }
+.switch-card input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: var(--ink); transition: translate .2s var(--ease); }
+.switch-card input:checked { background: var(--mint); }
+.switch-card input:checked::after { translate: 18px 0; }
+.switch-card input:focus-visible { outline: 2px solid var(--org); outline-offset: 2px; }
 .quote { font-style: italic; }
 .unverified { color: var(--warn); font-size: 14px; }
 .transcript p { margin: 8px 0; }

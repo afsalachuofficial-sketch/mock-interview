@@ -39,11 +39,12 @@ function go(name) {
 function stopChecks() { activeChecks.forEach((c) => c.stop()); activeChecks = []; }
 $("nav-home").onclick = () => go("home");
 $("nav-settings").onclick = () => go("settings");
-// Logo: go home in-app once signed in. Before consent, fall back to the plain link to "/".
+// Logo: go home in-app once signed in. Signed in but no consent yet: show the public landing page
+// without saving anything (a reload or "Continue with Google" returns to onboarding). Signed out: plain link to "/".
 document.querySelector(".brand").onclick = (e) => {
-  if (!ME || !ME.consent.age || !ME.consent.privacy) return;
+  if (!ME) return;
   e.preventDefault();
-  go("home");
+  go(ME.consent.age && ME.consent.privacy ? "home" : "signin");
 };
 
 async function refreshMe() { ME = await api("/api/me"); return ME; }
@@ -88,14 +89,15 @@ function showStep(step) {
   document.querySelectorAll("#onboard-steps li").forEach((li, i) => { li.classList.toggle("on", i === idx); li.classList.toggle("done", i < idx); });
   document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== step));
   window.scrollTo(0, 0);
-  if (step === "consent") { $("c-age").checked = !!ME.consent.age; $("c-privacy").checked = !!ME.consent.privacy; $("c-camera").checked = !!ME.consent.camera; }
+  if (step === "consent") { $("c-privacy").checked = !!(ME.consent.age && ME.consent.privacy); $("c-camera").checked = !!ME.consent.camera; $("btn-consent").disabled = !$("c-privacy").checked; }
   if (step === "profile") { familySelect($("p-family"), ME.profile.family); levelSelect($("p-level"), ME.profile.level); }
   if (step === "key") keyPanel($("onboard-key"), () => $("btn-key-next").classList.toggle("hidden", !ME.keys.length));
   if (step === "resume") resumePanel($("onboard-resume"));
   if (step === "devices") { const d = new DeviceCheck($("onboard-devices"), { camera: ME.consent.camera }); activeChecks.push(d); d.mount(); }
 }
+$("c-privacy").onchange = () => { $("btn-consent").disabled = !$("c-privacy").checked; };
 $("btn-consent").onclick = async () => {
-  if (!$("c-age").checked || !$("c-privacy").checked) return showMsg($("consent-msg"), "Please tick the first two boxes to continue.", "err");
+  if (!$("c-privacy").checked) return showMsg($("consent-msg"), "Please tick the box to continue.", "err");
   // Came here via Back with nothing changed: don't save consent again.
   if (ME.consent.age && ME.consent.privacy && $("c-camera").checked === !!ME.consent.camera) return showStep("profile");
   try { await api("/api/me/consent", { method: "POST", body: { age: true, privacy: true, camera: $("c-camera").checked } }); await refreshMe(); showStep("profile"); }

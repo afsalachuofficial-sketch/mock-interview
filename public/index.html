@@ -100,19 +100,17 @@
 
     <div class="card" data-panel="consent">
       <h2>Before you start</h2>
-      <p>This is a <b>practice tool</b>. It is not a hiring assessment and is not linked to any company you practise for. Scores are AI estimates and can be wrong.</p>
-      <h3>What happens to your data</h3>
-      <ul class="tight">
-        <li>Your voice goes to the AI provider you choose (Google or OpenAI) during the call.</li>
-        <li>Your resume text, interview transcripts and reports are saved in your account so you can see your progress. You can download or delete them any time.</li>
-        <li>Your API key is stored encrypted on our server and is never shown to anyone, including you, again.</li>
-        <li>On free AI plans, the provider may use what you send to improve its products. Check your provider's terms.</li>
+      <p class="ob-intro">Practice tool. AI scores can be wrong.</p>
+      <ul class="ob-facts">
+        <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="17" y="6" width="14" height="24" rx="7"/><path d="M10 24 q0 12 14 12 q14 0 14 -12 M24 36 v6 M16 42 h16"/></svg><span>Voice goes to Google or OpenAI during the call.</span></li>
+        <li><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 6 h18 l8 8 v28 h-26 z M30 6 v8 h8 M18 24 h14 M18 31 h10"/></svg><span>Resume and reports are saved in your account. Download or delete them any time.</span></li>
+        <li><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="22" width="28" height="20" rx="4"/><path d="M16 22 v-6 q0 -9 8 -9 q8 0 8 9 v6 M24 30 v5"/></svg><span>API key stored encrypted and never shown again.</span></li>
       </ul>
-      <label class="check"><input type="checkbox" id="c-age"> I am 18 or older.</label>
-      <label class="check"><input type="checkbox" id="c-privacy"> I have read the <a href="/privacy.html" target="_blank" rel="noopener">Privacy notice</a> and agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>.</label>
-      <label class="check"><input type="checkbox" id="c-camera"> <span>Turn on my camera during calls <span class="hint">(optional, off by default). If on, camera pictures go to Google Gemini during the call, and up to 6 small snapshots are kept for 30 days to give you camera tips. You can change this any time.</span></span></label>
+      <details class="ob-more"><summary>Learn more about free AI plans</summary><p>On free AI plans, the provider may use what you send to improve its products. Check your provider's terms.</p></details>
+      <label class="check ob-agree"><input type="checkbox" id="c-privacy"> <span>I am 18 or older and agree to the <a href="/privacy.html" target="_blank" rel="noopener">Privacy notice</a> and <a href="/terms.html" target="_blank" rel="noopener">Terms</a>.</span></label>
+      <label class="switch-card"><input type="checkbox" role="switch" id="c-camera"> <span><b>Camera during calls</b> <span class="hint">Optional, off by default. If on, camera pictures go to Google Gemini during the call, and up to 6 small snapshots are kept for 30 days to give you camera tips. You can change this any time.</span></span></label>
       <div id="consent-msg"></div>
-      <button class="primary" id="btn-consent" type="button">Continue</button>
+      <button class="primary" id="btn-consent" type="button" disabled>Continue</button>
     </div>
 
     <div class="card hidden" data-panel="profile">
