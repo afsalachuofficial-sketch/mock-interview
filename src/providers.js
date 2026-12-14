@@ -101,17 +101,23 @@ export async function generate(cfg, provider, key, models, opts) {
   if (opts.fast && models.fast && models.fast.length) candidates = [...new Set(models.fast.concat(candidates))];
   if (!candidates.length) throw new FriendlyError("no_model", "Your key can't use any of the AI models this app needs. Try another provider in Settings.");
   let lastErr;
+  const attempts = []; // per-model trace (no content) so slow or failed calls can be diagnosed from logs
   for (const model of candidates) {
     const useSearch = !!opts.search && models.search.includes(model);
     for (let attempt = 0; attempt < 2; attempt++) {
+      const t0 = Date.now();
       try {
         const out = await generateOnce(provider, key, model, { ...opts, search: useSearch, thinking: models.thinking }, opts.timeoutSeconds || cfg.requestTimeoutSeconds);
         if (!out.text) throw new FriendlyError("empty", "The AI returned an empty answer. Try again.", 502);
-        return { text: out.text, model, searched: out.searched };
+        attempts.push(`${model}${useSearch ? "+s" : ""} ok ${Date.now() - t0}ms${useSearch && !out.searched ? " nogrounding" : ""}`);
+        return { text: out.text, model, searched: out.searched, attempts };
       } catch (e) {
         lastErr = e;
+        attempts.push(`${model}${useSearch ? "+s" : ""} ${e.code} ${Date.now() - t0}ms ${(e.detail || "").slice(0, 120)}`);
+        e.attempts = attempts;
         if (e.code === "key_invalid" || e.code === "quota_billing" || e.code === "quota_daily") throw e;
         if (e.code === "provider_down" && attempt === 0) { await new Promise((r) => setTimeout(r, 2000)); continue; }
+        if (e.code === "timeout") throw e; // another model would make the user wait the full timeout again
         break; // try the next model
       }
     }

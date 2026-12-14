@@ -311,12 +311,16 @@ route("POST", "/api/brief", async ({ env, uid, request, cfg }) => {
   const provider = textProvider(u, p);
   const { key, models } = await keyWithModels(env, cfg, uid, provider);
   const prompt = briefPrompt(cfg, { company, role: str(b.role, 200), jd, family: b.family, level: b.level, round: b.round || "hm", resume: await resumeText(env, uid), tz: str(b.tz, 60) });
-  let out; const t0 = Date.now();
-  try { out = await generate(cfg, provider, key, models, { prompt, search: true, fast: true, temperature: 0.3, timeoutSeconds: 50 }); }
+  let out; const t0 = Date.now(), trace = [];
+  const logTrace = () => env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (?, 'brief_trace', ?, ?)").bind(uid, trace.join(" | ").slice(0, 1500), now()).run().catch(() => {});
+  try { out = await generate(cfg, provider, key, models, { prompt, search: true, fast: true, temperature: 0.3, timeoutSeconds: 50 }); trace.push(...out.attempts || []); }
   catch (e) {
-    if (e.code === "key_invalid" || String(e.code).startsWith("quota")) throw e;
-    out = await generate(cfg, provider, key, models, { prompt, search: false, fast: true, temperature: 0.3, timeoutSeconds: 50 });
+    trace.push(...e.attempts || [], "fallback");
+    if (e.code === "key_invalid" || String(e.code).startsWith("quota")) { await logTrace(); throw e; }
+    try { out = await generate(cfg, provider, key, models, { prompt, search: false, fast: true, temperature: 0.3, timeoutSeconds: 50 }); trace.push(...out.attempts || []); }
+    catch (e2) { trace.push(...e2.attempts || []); await logTrace(); throw e2; }
   }
+  if (!out.searched || Date.now() - t0 > 30000) await logTrace(); // only odd cases, to find out why
   // Timing only (no content), to measure speed changes.
   await logEvent(env, uid, "brief_ok", `${provider} ${out.model} ${out.searched ? "search" : "nosearch"} ${Date.now() - t0}ms`);
   return json({ brief: out.text, searched: out.searched });
