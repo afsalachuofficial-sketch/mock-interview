@@ -63,6 +63,8 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 - Gemini ephemeral tokens: `POST v1alpha/auth_tokens`. The REST body uses `bidiGenerateContentSetup` (plus `fieldMask`), not the SDK's `liveConnectConstraints`, which Google rejects with "Unknown name". With an empty `fieldMask` the token's setup replaces the browser's setup entirely, so keep `fieldMask` listing only the locked fields.
 - Live voice failures must show the reason on the call screen. Never fall back to backup voice mode silently. Google's error detail is logged to the D1 `errors` table (`kind = 'live_token'`).
 - `HEAD` requests to API routes return 403 (CSRF check). Test routes with `GET`.
+- Gemini model lists rot. Google shuts models down (2.5 Flash went in Oct 2026); when `models.gemini.search` held only 2.5 models, every brief silently lost web search. Keep `search`, `fast` and `thinking` in `src/config.js` in step with Google's grounding and thinking docs. `searched` comes from the response's `groundingMetadata`, not from attaching the tool.
+- Speed: Gemini 3+ thinks at medium/high by default, which made briefs ~1 min. `thinking` sets low/minimal per model. Scoring passes and camera notes run in parallel in the browser. `brief_ok` and `score_run` events log model and ms (no content) for measuring.
 - Brave blocks the browser speech APIs that backup voice mode needs. Test in Chrome or Edge.
 
 ## Conventions

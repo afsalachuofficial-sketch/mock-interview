@@ -60,3 +60,15 @@ test("no personal data in config", async () => {
   const words = new Set(JSON.stringify(DEFAULT_CONFIG).toLowerCase().split(/[^a-z]+/));
   for (const w of words) assert.ok(!banned.has(createHash("sha256").update(w).digest("hex")), "banned word found");
 });
+
+import { geminiThinking } from "../src/providers.js";
+test("gemini thinking levels and search models stay current", () => {
+  const G = DEFAULT_CONFIG.models.gemini;
+  assert.deepEqual(geminiThinking("gemini-3.8-flash", G.thinking), { thinkingLevel: "low" });
+  assert.deepEqual(geminiThinking("gemini-3.6-flash", G.thinking), { thinkingLevel: "minimal" });
+  assert.deepEqual(geminiThinking("gemini-4-argon", G.thinking), { thinkingLevel: "low" });
+  assert.deepEqual(geminiThinking("gemini-2.5-flash", G.thinking), { thinkingBudget: 0 });
+  assert.equal(geminiThinking("gemini-3.1-flash-live-preview", G.thinking), null);
+  assert.ok(G.search.length && G.search.every((m) => !/^gemini-2\./.test(m)), "search list must not rely on shut-down 2.x models");
+  for (const m of G.fast) assert.ok(G.search.includes(m) || G.text.includes(m));
+});

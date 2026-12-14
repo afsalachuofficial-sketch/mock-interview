@@ -316,7 +316,7 @@ $("btn-gen-brief").onclick = async () => {
   if (!company || jd.length < 50) return showMsg($("brief-msg"), "Add the company name and paste the full job description.", "err");
   const btn = $("btn-gen-brief"); btn.disabled = true;
   const t0 = Date.now();
-  const tick = setInterval(() => showBusy($("brief-msg"), `Researching ${company} and preparing questions… ${Math.round((Date.now() - t0) / 1000)} s (usually under a minute)`), 1000);
+  const tick = setInterval(() => showBusy($("brief-msg"), `Researching ${company} and preparing questions… ${Math.round((Date.now() - t0) / 1000)} s (usually 15 to 30 s)`), 1000);
   try {
     const r = await api("/api/brief", { method: "POST", body: { company, role: $("q-role").value.trim(), jd, family: $("q-family").value, level: $("q-level").value, round: setup.round, tz: tz() } });
     $("brief").value = (r.searched ? "" : "NOTE: web search wasn't available this time, so company details come from the AI's own knowledge and may be out of date. Check them.\n\n") + r.brief;

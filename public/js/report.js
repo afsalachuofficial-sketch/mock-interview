@@ -13,18 +13,22 @@ export async function scoreSession(C, id, msgEl, onDone) {
     rec = await api(`/api/sessions/${id}`);
     await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring", scoreError: null, ...(rec.endedAt ? {} : { ended: true }) } });
     const delivery = deliveryMetrics(C, rec.transcript);
+    // All scoring passes and the camera notes run at the same time: total wait is about one pass.
+    const n = Math.max(1, C.scoring.runs), t0 = Date.now();
+    const tick = setInterval(() => showBusy(msgEl, `Scoring your interview… ${Math.round((Date.now() - t0) / 1000)} s (usually 20 to 40 s)`), 1000);
+    showBusy(msgEl, "Scoring your interview…");
+    const passes = Array.from({ length: n }, () => api(`/api/sessions/${id}/score-run`, { method: "POST", body: { tz: tz() } }));
+    const camP = api(`/api/sessions/${id}/camera`, { method: "POST", body: {} }).catch(() => ({ notes: ["Camera tips aren't available this time."], setup: [] }));
+    const settled = await Promise.allSettled(passes);
     const runs = [];
     let lastErr, model = "", provider = "";
-    for (let i = 0; i < Math.max(1, C.scoring.runs); i++) {
-      showBusy(msgEl, `Scoring your interview: pass ${i + 1} of ${C.scoring.runs}. This takes about a minute.`);
-      try { const r = await api(`/api/sessions/${id}/score-run`, { method: "POST", body: { tz: tz() } }); runs.push(r.run); model = r.model; provider = r.provider; }
-      catch (e) { lastErr = e; if (e.code === "too_short" || e.code === "key_invalid" || e.code === "no_key" || String(e.code).startsWith("quota")) break; }
+    for (const x of settled) {
+      if (x.status === "fulfilled") { runs.push(x.value.run); model = x.value.model; provider = x.value.provider; }
+      else lastErr = lastErr || x.reason;
     }
+    const camera = await camP;
+    clearInterval(tick);
     if (!runs.length) throw lastErr || new Error("Scoring failed.");
-    showBusy(msgEl, "Reading your camera snapshots…");
-    let camera;
-    try { camera = await api(`/api/sessions/${id}/camera`, { method: "POST", body: {} }); }
-    catch (e) { camera = { notes: ["Camera tips aren't available this time."], setup: [] }; }
     const base = runs[0];
     const arr = (x) => (Array.isArray(x) ? x.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).slice(0, 20) : []);
     const result = Object.assign(combineRuns(C, rec, runs, rec.transcript), {

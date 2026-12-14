@@ -79,7 +79,8 @@ export async function pickModels(cfg, provider, key) {
     const text = M.text.filter((n) => has(n, "generateContent"));
     const anyFlash = models.find((m) => /flash/.test(m.id) && m.methods.includes("generateContent"));
     const live = M.live.find((n) => has(n, "bidiGenerateContent")) || (models.find((m) => m.methods.includes("bidiGenerateContent")) || {}).id || null;
-    return { text: text.length ? text : anyFlash ? [anyFlash.id] : [], live, search: M.search.filter((n) => has(n, "generateContent")) };
+    return { text: text.length ? text : anyFlash ? [anyFlash.id] : [], live, search: (M.search || []).filter((n) => has(n, "generateContent")),
+      fast: (M.fast || []).filter((n) => has(n, "generateContent")), thinking: M.thinking || {} };
   }
   const text = M.text.filter((n) => ids.has(n));
   if (!text.length) {
@@ -93,18 +94,20 @@ export async function pickModels(cfg, provider, key) {
 }
 
 /* ---------- text generation ----------
-   opts: { system, prompt, history:[{role:"user"|"model", text}], images:[dataURL], json, search, temperature, timeoutSeconds } */
+   opts: { system, prompt, history:[{role:"user"|"model", text}], images:[dataURL], json, search, fast, temperature, timeoutSeconds }
+   fast: try the provider's quicker models first (brief). */
 export async function generate(cfg, provider, key, models, opts) {
-  const candidates = opts.search && models.search.length ? [...new Set(models.search.concat(models.text))] : models.text;
+  let candidates = opts.search && models.search.length ? [...new Set(models.search.concat(models.text))] : models.text;
+  if (opts.fast && models.fast && models.fast.length) candidates = [...new Set(models.fast.concat(candidates))];
   if (!candidates.length) throw new FriendlyError("no_model", "Your key can't use any of the AI models this app needs. Try another provider in Settings.");
   let lastErr;
   for (const model of candidates) {
     const useSearch = !!opts.search && models.search.includes(model);
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const text = await generateOnce(provider, key, model, { ...opts, search: useSearch }, opts.timeoutSeconds || cfg.requestTimeoutSeconds);
-        if (!text) throw new FriendlyError("empty", "The AI returned an empty answer. Try again.", 502);
-        return { text, model, searched: useSearch };
+        const out = await generateOnce(provider, key, model, { ...opts, search: useSearch, thinking: models.thinking }, opts.timeoutSeconds || cfg.requestTimeoutSeconds);
+        if (!out.text) throw new FriendlyError("empty", "The AI returned an empty answer. Try again.", 502);
+        return { text: out.text, model, searched: out.searched };
       } catch (e) {
         lastErr = e;
         if (e.code === "key_invalid" || e.code === "quota_billing" || e.code === "quota_daily") throw e;
@@ -132,13 +135,23 @@ async function generateOnce(provider, key, model, o, timeout) {
     if (o.system) body.system_instruction = { parts: [{ text: o.system }] };
     if (o.json) body.generationConfig.responseMimeType = "application/json";
     if (o.search) body.tools = [{ google_search: {} }];
-    if (/^gemini-2\.5-flash/.test(model)) body.generationConfig.thinkingConfig = { thinkingBudget: 0 };
-    const r = await timedFetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
+    const level = geminiThinking(model, o.thinking);
+    if (level) body.generationConfig.thinkingConfig = level;
+    const send = () => timedFetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body),
     }, timeout);
+    let r = await send();
+    if (r.status === 400 && level) {
+      // A thinking level this model doesn't accept: retry once with the model's default instead of losing the model.
+      const err = await providerError(provider, r.clone());
+      if (/thinking/i.test(err.detail || "")) { delete body.generationConfig.thinkingConfig; r = await send(); }
+    }
     if (!r.ok) throw await providerError(provider, r);
     const j = await r.json();
-    return ((j.candidates || [])[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+    const cand = (j.candidates || [])[0] || {};
+    const gm = cand.groundingMetadata || {};
+    const searched = !!o.search && ((gm.webSearchQueries || []).length > 0 || (gm.groundingChunks || []).length > 0);
+    return { text: (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("").trim(), searched };
   }
 
   if (provider === "openai") {
@@ -148,13 +161,15 @@ async function generateOnce(provider, key, model, o, timeout) {
     if (o.system) body.instructions = o.system;
     if (o.json) body.text = { format: { type: "json_object" } };
     if (o.search) body.tools = [{ type: "web_search" }];
+    if (/^gpt-5/.test(model)) body.reasoning = { effort: "low" }; // default "medium" is much slower
     const r = await timedFetch("https://api.openai.com/v1/responses", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(body),
     }, timeout);
     if (!r.ok) throw await providerError(provider, r);
     const j = await r.json();
-    if (typeof j.output_text === "string") return j.output_text.trim();
-    return (j.output || []).flatMap((x) => x.content || []).filter((c) => c.type === "output_text").map((c) => c.text).join("").trim();
+    const searched = !!o.search && (j.output || []).some((x) => x.type === "web_search_call");
+    if (typeof j.output_text === "string") return { text: j.output_text.trim(), searched };
+    return { text: (j.output || []).flatMap((x) => x.content || []).filter((c) => c.type === "output_text").map((c) => c.text).join("").trim(), searched };
   }
 
   if (provider === "anthropic") {
@@ -175,9 +190,18 @@ async function generateOnce(provider, key, model, o, timeout) {
     }, timeout);
     if (!r.ok) throw await providerError(provider, r);
     const j = await r.json();
-    return (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
+    const searched = !!o.search && (j.content || []).some((c) => c.type === "server_tool_use" || c.type === "web_search_tool_result");
+    return { text: (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim(), searched };
   }
   throw new FriendlyError("bad_provider", "Unknown provider.");
+}
+
+/** Thinking config for a Gemini model: a level from config, "low" for other Gemini 3+/4 models, off for 2.5 Flash. */
+export function geminiThinking(model, map) {
+  if (map && map[model]) return { thinkingLevel: map[model] };
+  if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
+  if (/^gemini-([3-9]|\d{2})/.test(model) && !/image|banana|live|tts|embedding/.test(model)) return { thinkingLevel: "low" };
+  return null;
 }
 
 /* ---------- short-lived tokens for the live call ---------- */
