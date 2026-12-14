@@ -115,7 +115,9 @@ export async function generate(cfg, provider, key, models, opts) {
         lastErr = e;
         attempts.push(`${model}${useSearch ? "+s" : ""} ${e.code} ${Date.now() - t0}ms ${(e.detail || "").slice(0, 120)}`);
         e.attempts = attempts;
-        if (e.code === "key_invalid" || e.code === "quota_billing" || e.code === "quota_daily") throw e;
+        if (e.code === "key_invalid" || e.code === "quota_billing") throw e;
+        // Gemini free-tier quotas are per model, so a quota error on one model is worth trying the next.
+        if (String(e.code).startsWith("quota") && provider !== "gemini") throw e;
         if (e.code === "provider_down" && attempt === 0) { await new Promise((r) => setTimeout(r, 2000)); continue; }
         if (e.code === "timeout") throw e; // another model would make the user wait the full timeout again
         break; // try the next model

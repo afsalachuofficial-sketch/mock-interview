@@ -16,7 +16,7 @@ function familyOf(cfg, family) { return cfg.roleFamilies[family] || cfg.roleFami
 
 export function briefPrompt(cfg, { company, role, jd, family, level, round, resume, tz }) {
   const L = levelOf(cfg, level), F = familyOf(cfg, family);
-  return `You are preparing a realistic mock interview for a job seeker. Research the company "${clip(company, 200)}" (what it does, business model, size, recent news from the last 12 months, competitors, culture). Then write an interview brief in EXACTLY this plain-text format, filling every section. Be specific and factual; if something could not be found, say so instead of inventing it.
+  return `You are preparing a realistic mock interview for a job seeker. From what you know about the company "${clip(company, 200)}" (what it does, business model, size, recent news, competitors, culture), write a short company summary. Then put it in an interview brief in EXACTLY this plain-text format, filling every section. Be specific and factual; if you don't know something, say so instead of inventing it.
 
 COMPANY: ${clip(company, 200)}
 ROLE: ${clip(role, 200) || "(infer from the JD)"}
