@@ -26,6 +26,10 @@ function go(name) {
   for (const s of SCREENS) $("screen-" + s).classList.toggle("hidden", s !== name);
   $("loading").classList.add("hidden");
   $("nav").classList.toggle("hidden", !ME || name === "onboard" || name === "signin");
+  $("nav-public").classList.toggle("hidden", name !== "signin");
+  document.body.dataset.screen = name;
+  for (const b of ["home", "settings"]) $("nav-" + b).removeAttribute("aria-current");
+  $("nav-" + name)?.setAttribute("aria-current", "page");
   showMsg($("global-msg"), "");
   window.scrollTo(0, 0);
   if (name === "home") renderHome();
@@ -103,22 +107,23 @@ function familySelect(sel, value) { fillSelect(sel, Object.entries(C.roleFamilie
 function levelSelect(sel, value) { fillSelect(sel, Object.entries(C.levels).map(([k, v]) => [k, v.label]), value || "fresher"); }
 
 /* ---------- API key panel (used in onboarding and settings) ---------- */
+const PROVIDER_NOTE = { gemini: "Live voice · free tier", openai: "Live voice · paid", anthropic: "Backup voice · paid" };
 const GUIDES = {
-  gemini: `<div class="guide"><b>Get a free Gemini key (about 2 minutes)</b><ol>
+  gemini: `<details class="guide" open><summary>Get a free Gemini key (about 2 minutes)</summary><ol>
     <li>Open <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener">Google AI Studio</a> and sign in with Google.</li>
     <li>Click <b>Create API key</b>. If asked, create a new project.</li>
     <li>Click the copy icon next to the key.</li>
     <li>Paste it below and press <b>Save and test</b>.</li></ol>
-    <p class="hint">Free, no card needed. Works for the live voice call and the report. On the free plan, Google may use what you send to improve its products.</p></div>`,
-  openai: `<div class="guide"><b>Use an OpenAI key (paid)</b><ol>
+    <p class="hint">Free, no card needed. Works for the live voice call and the report. On the free plan, Google may use what you send to improve its products.</p></details>`,
+  openai: `<details class="guide" open><summary>Use an OpenAI key (paid)</summary><ol>
     <li>Open <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI API keys</a> and sign in.</li>
     <li>Add credit under Billing if you haven't (a 15-minute call costs roughly a few US dollars at OpenAI's prices).</li>
     <li>Click <b>Create new secret key</b>, copy it, paste it below.</li></ol>
-    <p class="hint">Works for the live voice call and the report. You pay OpenAI directly.</p></div>`,
-  anthropic: `<div class="guide"><b>Use a Claude key (paid)</b><ol>
+    <p class="hint">Works for the live voice call and the report. You pay OpenAI directly.</p></details>`,
+  anthropic: `<details class="guide" open><summary>Use a Claude key (paid)</summary><ol>
     <li>Open <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic Console</a> and sign in.</li>
     <li>Add credit under Billing, then click <b>Create Key</b>, copy it, paste it below.</li></ol>
-    <p class="msg info">Claude can't hold a live voice call. With only a Claude key, calls run in <b>backup voice mode</b> (Chrome or Edge on a computer; the interviewer can't interrupt you). Claude is great for briefs and scoring alongside a Gemini or OpenAI key.</p></div>`,
+    <p class="msg info">Claude can't hold a live voice call. With only a Claude key, calls run in <b>backup voice mode</b> (Chrome or Edge on a computer; the interviewer can't interrupt you). Claude is great for briefs and scoring alongside a Gemini or OpenAI key.</p></details>`,
 };
 function keyPanel(el, onChange) {
   let provider = "gemini";
@@ -127,14 +132,19 @@ function keyPanel(el, onChange) {
         <div class="hint">${k.live ? "Live voice + reports" : "Reports and backup voice only"}</div></div>
         <button type="button" data-test="${esc(k.provider)}">Test key</button><button type="button" data-del="${esc(k.provider)}">Remove</button></div>`).join("");
     el.innerHTML = `${have ? `<div>${have}</div><h3>Add another key</h3>` : ""}
-      <div class="tabs">${Object.keys(PROVIDER_LABEL).map((p) => `<button type="button" data-p="${p}" class="${p === provider ? "on" : ""}">${esc(PROVIDER_LABEL[p])}${p === "gemini" ? " (free)" : ""}</button>`).join("")}</div>
-      ${GUIDES[provider]}
+      <div class="tabs">${Object.keys(PROVIDER_LABEL).map((p) => `<button type="button" data-p="${p}" class="${p === provider ? "on" : ""}">${esc(PROVIDER_LABEL[p])}<small>${PROVIDER_NOTE[p]}</small></button>`).join("")}</div>
+      ${have ? GUIDES[provider].replace(" open>", ">") : GUIDES[provider]}
       <label for="key-input">Paste your ${esc(PROVIDER_LABEL[provider])} API key</label>
-      <input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste key here">
+      <div class="field-row"><input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste key here"><button type="button" data-show>Show</button></div>
       <div class="row-btns"><button type="button" class="primary" data-save>Save and test</button></div>
       <p class="hint">Your key is encrypted and stored on our server. It is never shown again and never sent to your browser.</p>
       <div data-msg></div>`;
     el.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { provider = b.dataset.p; draw(); }));
+    el.querySelector("[data-show]").onclick = (ev) => {
+      const i = el.querySelector("#key-input"), hidden = i.type === "password";
+      i.type = hidden ? "text" : "password";
+      ev.target.textContent = hidden ? "Hide" : "Show";
+    };
     const msg = el.querySelector("[data-msg]");
     el.querySelector("[data-save]").onclick = async () => {
       const key = el.querySelector("#key-input").value.trim();
@@ -204,24 +214,36 @@ let HISTORY = [];
 async function renderHome() {
   $("btn-new").onclick = () => go("setup");
   try { HISTORY = await api("/api/sessions"); } catch (e) { showMsg($("global-msg"), e.message, "err"); HISTORY = []; }
-  const tb = $("history-table").querySelector("tbody");
-  tb.innerHTML = "";
+  const list = $("history-list");
+  list.innerHTML = "";
   $("history-empty").classList.toggle("hidden", HISTORY.length > 0);
-  $("history-table").classList.toggle("hidden", HISTORY.length === 0);
+  renderStats();
   const statusText = { in_call: "Interrupted", scoring: "Not scored yet", scoring_failed: "Not scored" };
   for (const s of HISTORY) {
-    const tr = document.createElement("tr");
-    tr.className = "click";
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "irow";
     const key = Object.entries(C.scoring.verdictLabels).find(([, v]) => v === s.verdict)?.[0];
-    tr.innerHTML = `<td>${esc(new Date(s.startedAt).toLocaleDateString())}</td><td>${esc(s.company || "-")}</td><td>${esc(roundLabel(C, s.family, s.round))}</td>
-      <td>${s.total != null ? Number(s.total).toFixed(1) + " / 5" : "-"}</td><td><span class="pill ${verdictClass(key)}">${esc(s.verdict || statusText[s.status] || "-")}</span></td>`;
-    tr.onclick = () => openReport(s.id);
-    tb.appendChild(tr);
+    const score = s.total != null ? " · " + Number(s.total).toFixed(1) + " / 5" : "";
+    row.innerHTML = `<span><strong>${esc(s.company || "-")} · ${esc(roundLabel(C, s.family, s.round))}</strong><small>${esc(new Date(s.startedAt).toLocaleDateString())}${score}</small></span><span class="pill ${verdictClass(key)}">${esc(s.verdict || statusText[s.status] || "-")}</span>`;
+    row.onclick = () => openReport(s.id);
+    list.appendChild(row);
   }
   const stuck = HISTORY.find((s) => s.status === "in_call" || s.status === "scoring");
   $("resume-banner").innerHTML = stuck ? `<div class="msg info">Your interview with ${esc(stuck.company)} wasn't finished or scored. <button type="button" id="btn-finish-stuck">Score what was saved</button></div>` : "";
   if (stuck) $("btn-finish-stuck").onclick = () => openReport(stuck.id, true);
   if (!ME.keys.length) showMsg($("global-msg"), "Add an AI key in Settings to start practising.", "info");
+}
+
+function renderStats() {
+  const scored = HISTORY.filter((s) => s.total != null);
+  $("stats").classList.toggle("hidden", !HISTORY.length);
+  const avg = scored.length ? (scored.reduce((a, s) => a + Number(s.total), 0) / scored.length).toFixed(1) : "-";
+  // History is newest first; the bars read oldest to newest.
+  const bars = scored.slice(0, 6).reverse().map((s, i) => { const h = Math.max(2, (Number(s.total) / 5) * 36); return `<rect x="${i * 17}" y="${36 - h}" width="13" height="${h}" rx="1.5"/>`; }).join("");
+  $("stats").innerHTML = `<div class="stat">Interviews<strong>${HISTORY.length}</strong></div>
+    <div class="stat">Average score<strong>${avg}<small> / 5</small></strong></div>
+    <div class="stat">Recent scores<svg class="spark" viewBox="0 0 99 36" preserveAspectRatio="none" role="img" aria-label="Your last ${Math.min(6, scored.length)} scores">${bars}</svg></div>`;
 }
 
 /* =====================================================================
@@ -250,7 +272,7 @@ function renderSettings() {
   del.onclick = async () => {
     if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "Press again: this deletes everything and can't be undone"; return; }
     try { await api("/api/account", { method: "DELETE" }); localStorage.clear(); location.href = "/"; }
-    catch (e) { showMsg($("account-msg"), e.message, "err"); }
+    catch (e) { showMsg($("account-danger-msg"), e.message, "err"); }
   };
 }
 function renderDevicesSettings() {

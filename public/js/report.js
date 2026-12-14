@@ -56,13 +56,18 @@ export function reportHTML(C, rec, trend) {
   let h = `<div class="card"><h2>${esc(rec.company)} · ${esc(roundLabel(C, rec.family, rec.round))}</h2>
     <div class="hint">${esc(date)} · ${mins} min · ${esc(fam)} · ${esc(level)} · interviewer: ${esc(rec.interviewer)}${rec.mode === "backup" ? " · backup voice mode" : ""}</div>`;
   if (r) {
+    const pct = (x) => Math.max(0, Math.min(100, (Number(x) / 5) * 100));
     h += `<div class="verdict-box">
-      <div><div class="hint">Result</div><span class="pill verdict-pill ${verdictClass(r.verdictKey)}">${esc(r.verdict)}</span></div>
-      <div><div class="hint">Score</div><div class="big">${r.total != null ? r.total.toFixed(2) : "-"}<span class="unit"> / 5</span></div></div>
-      <div><div class="hint">Readiness</div><b>${esc(r.level)}</b></div></div>
+      <div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="bg" cx="60" cy="60" r="52"/>${r.total ? `<circle class="fg" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${pct(r.total)} 100"/>` : ""}</svg>
+        <div class="big">${r.total != null ? r.total.toFixed(2) : "-"}<span class="unit">out of 5</span></div></div>
+      <div><div class="hint">Result</div><span class="pill verdict-pill ${verdictClass(r.verdictKey)}">${esc(r.verdict)}</span>
+        <div class="hint">Readiness</div><b>${esc(r.level)}</b></div>
+      <div class="bars">${r.skills.filter((x) => x.score != null).map((x) => `<div>${esc(x.name)} · ${sc(x.score)}<svg class="bar-svg" aria-hidden="true"><rect width="${pct(x.score)}%" height="10" rx="5"/></svg></div>`).join("")}</div></div>
       <p><b>Why:</b> ${esc(r.verdictWhy)} ${esc(r.summary)}</p>`;
     if (r.redFlags && r.redFlags.length) h += `<p><b>Things an interviewer would worry about:</b></p><ul class="tight">${r.redFlags.map((f) => `<li>${f.confirmed ? "" : "(possible) "}${esc(f.flag)}: <span class="quote">"${esc(f.quote)}"</span></li>`).join("")}</ul>`;
     h += `<p class="disclaimer">Practice feedback from AI (${esc(r.model || "")}, ${r.runsUsed} scoring pass(es) averaged). Every score needs a quote that really appears in your transcript. This is not a hiring decision and is not linked to ${esc(rec.company)}. AI can be wrong, and speech-to-text can mis-hear words.</p></div>`;
+
+    h += `<div class="card topfix"><h2>Top 3 things to fix</h2><ol>${r.topFixes.map((f) => `<li>${esc(f)}</li>`).join("")}</ol><p>${esc(trend)}</p></div>`;
 
     h += `<div class="card"><h2>Skills</h2><div class="table-wrap"><table><thead><tr><th>Skill</th><th>Score</th><th>Evidence</th><th>What a 5 would include</th></tr></thead><tbody>`;
     for (const s of r.skills) {
@@ -87,7 +92,6 @@ export function reportHTML(C, rec, trend) {
     if (rec.camera) h += `<h3>Camera</h3><ul class="tight">${(rec.camera.notes || []).concat(rec.camera.setup || []).map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
     h += `</div>`;
   }
-  if (r) h += `<div class="card"><h2>Top 3 things to fix</h2><ol>${r.topFixes.map((f) => `<li>${esc(f)}</li>`).join("")}</ol><p>${esc(trend)}</p></div>`;
   h += `<div class="card transcript"><h2>Transcript</h2><p class="hint">Made by speech-to-text, so some words may be wrong.</p>${rec.transcript.map((t) => `<p><span class="who">${t.role === "interviewer" ? esc(rec.interviewer) : "You"}:</span> ${esc(t.text)}</p>`).join("") || "<p class='hint'>Empty.</p>"}</div>`;
   return h;
 }

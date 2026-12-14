@@ -6,11 +6,19 @@
 <title>Mock Interview</title>
 <meta name="description" content="Practise job interviews with a realistic AI interviewer by voice. Free, bring your own AI key.">
 <link rel="stylesheet" href="/app.css">
+<link rel="preload" href="/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script type="module" src="/js/motion.js"></script>
 <script type="module" src="/js/app.js"></script>
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/"><span class="app-name">Mock Interview</span></a>
+  <a class="brand" href="/"><b aria-hidden="true">M</b><span class="app-name">Mock Interview</span></a>
+  <nav id="nav-public" class="hidden">
+    <a class="navlink" href="#how">How it works</a>
+    <a class="navlink" href="#faq">Questions</a>
+    <a class="navlink" href="/privacy.html">Privacy</a>
+    <a class="button primary" href="/api/auth/google/start">Sign in</a>
+  </nav>
   <nav id="nav" class="hidden">
     <button id="nav-home" type="button">Home</button>
     <button id="nav-settings" type="button">Settings</button>
@@ -19,23 +27,65 @@
 
 <main id="main">
   <div id="global-msg" role="status" aria-live="polite"></div>
-  <div id="loading" class="card center"><span class="spinner"></span> Loading…</div>
+  <div id="loading" class="card" aria-label="Loading"><div class="skel w60"></div><div class="skel"></div><div class="skel w80"></div></div>
 
   <!-- SIGN IN -->
   <section id="screen-signin" class="hidden">
-    <div class="card hero">
-      <h1>Practise real interviews, out loud</h1>
-      <p>An AI interviewer calls you like a real one: it asks follow-ups, cuts in when you ramble, and gives you a detailed report with what to fix.</p>
-      <ul class="tight">
-        <li>For freshers to senior professionals, in tech, sales, design, operations and more.</li>
-        <li>Upload your resume and paste a job description. The interviewer prepares like a real one.</li>
-        <li>Free to use. You bring your own AI key (Google Gemini has a free tier).</li>
-      </ul>
-      <a class="button primary big-btn" id="btn-signin" href="/api/auth/google/start">Continue with Google</a>
-      <p class="hint">By continuing you agree to the <a href="/terms.html">Terms</a> and the <a href="/privacy.html">Privacy notice</a>. You must be 18 or older.</p>
+    <div class="hero gridbg">
+      <svg class="doodle d1" viewBox="0 0 100 120" aria-hidden="true"><path d="M14 8 L86 16 L80 112 L8 104 Z"/><path class="draw" pathLength="100" d="M24 32 q10 -6 20 0 t20 0 t14 0 M24 52 q10 -6 20 0 t20 0 M24 72 q10 -6 20 0 t20 0 t12 0"/></svg>
+      <svg class="doodle d2" viewBox="0 0 110 110" aria-hidden="true"><path d="M18 20 L96 34 L84 100 L8 84 Z"/><path class="draw" pathLength="100" d="M26 44 q8 -8 16 0 t16 0 t16 0 M24 60 q8 -8 16 0 t16 0 M40 80 q6 -14 12 0 q6 -14 12 0 q4 -8 10 -2"/></svg>
+      <svg class="doodle d3" viewBox="0 0 100 120" aria-hidden="true"><path d="M20 10 L92 22 L82 112 L10 100 Z"/><path class="draw" pathLength="100" d="M30 36 q8 -8 16 0 t16 0 t14 0 M28 56 q8 -8 16 0 t16 0 M34 84 q4 -14 10 0 q5 -14 10 0 q5 -10 14 -2"/></svg>
+      <svg class="doodle d4" viewBox="0 0 60 80" aria-hidden="true"><rect x="18" y="6" width="24" height="40" rx="12"/><path d="M10 34 q0 20 20 20 q20 0 20 -20 M30 54 v14 M18 70 h24"/></svg>
+      <span class="badge"><i aria-hidden="true">✦</i>Free · bring your own AI key</span>
+      <h1>Practise interviews out loud, get <span class="hl">hired.</span></h1>
+      <p>An AI interviewer reads your resume and the job description, calls you by voice, asks follow-ups, cuts in when you ramble, and gives you a scored report with quotes from your own answers.</p>
       <div id="signin-msg"></div>
       <div id="browser-msg"></div>
+      <div class="ctas">
+        <a class="button primary big-btn" id="btn-signin" href="/api/auth/google/start">Continue with Google</a>
+        <a class="button big-btn" href="#how">See how it works</a>
+      </div>
+      <p class="hint">By continuing you agree to the <a href="/terms.html">Terms</a> and the <a href="/privacy.html">Privacy notice</a>. You must be 18 or older.</p>
     </div>
+
+    <div class="frameo" aria-hidden="true">
+      <div class="callp">
+        <div class="callbar"><span><span class="dot live"></span>Live</span><span>Sample · Product · Hiring manager</span><span>12:48</span></div>
+        <div class="stage"><div class="orb"></div></div>
+        <div class="subs">Walk me through a launch where you had to change course halfway.</div>
+        <div class="dock"><i>Captions</i><i>Mute</i><i>End interview</i></div>
+      </div>
+    </div>
+
+    <div class="orange" id="how">
+      <h2>Why practising out loud <u>works</u></h2>
+      <p>Reading answers in your head feels fine. Saying them to someone who pushes back is where the gaps show.</p>
+      <div class="notes">
+        <div class="reveal"><div class="sn"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 10 h32 v22 h-18 l-8 8 v-8 h-6 z M15 19 h18 M15 25 h12"/></svg><h3>It prepares like a real one</h3><p>Reads your resume and the job description, then writes a brief you can edit.</p></div></div>
+        <div class="reveal"><div class="sn"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="17" y="6" width="14" height="24" rx="7"/><path d="M10 24 q0 12 14 12 q14 0 14 -12 M24 36 v6"/></svg><h3>A real voice call</h3><p>Follow-ups and interruptions, in HR, hiring manager, skills and final rounds.</p></div></div>
+        <div class="reveal"><div class="sn"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16"/><path d="M24 24 V12 M24 24 L33 29"/></svg><h3>10 to 45 minutes</h3><p>A quick warm-up or a long round. Pick the length that fits your day.</p></div></div>
+        <div class="reveal"><div class="sn"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 38 V26 M20 38 V18 M30 38 V22 M40 38 V10 M6 40 h38"/></svg><h3>A report with receipts</h3><p>Scores backed by quotes from your answers, a verdict and your top three fixes.</p></div></div>
+      </div>
+    </div>
+
+    <div class="faq" id="faq">
+      <h2>Questions people ask</h2>
+      <details open><summary>Is it really free?</summary><p>The app is free. The interviewer runs on your own AI account. Google Gemini has a free tier and is the easiest way to start.</p></details>
+      <details><summary>Which AI keys work?</summary><p>Gemini or OpenAI for the live voice call. With only a Claude key, calls run in backup voice mode (Chrome or Edge on a computer).</p></details>
+      <details><summary>What happens to my data?</summary><p>Your key is stored encrypted and never shown again. Transcripts and reports stay in your account for up to 1 year, and you can delete them any time.</p></details>
+      <details><summary>Is the score a hiring decision?</summary><p>No. This is a practice tool and the score is an AI estimate. Use it to find what to fix.</p></details>
+      <details><summary>What do I need?</summary><p>A recent Chrome, Edge or Safari, a microphone, and ideally earphones so the interviewer's voice doesn't echo.</p></details>
+    </div>
+
+    <div class="ycta gridbg">
+      <div>
+        <h2>Your next interview starts with a practice one.</h2>
+        <p>Sign in, connect a key and start talking.</p>
+        <a class="button primary" href="/api/auth/google/start">Continue with Google</a>
+      </div>
+      <svg viewBox="0 0 200 160" aria-hidden="true"><path d="M20 140 h40 v-30 h40 v-30 h40 v-30 h40 M70 104 v-26 M70 78 l-10 14 M70 78 l10 12 M70 104 l-10 16 M70 104 l10 16 M170 18 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1 z"/><circle cx="70" cy="68" r="8"/></svg>
+    </div>
+    <div class="word app-name" aria-hidden="true">Mock Interview</div>
   </section>
 
   <!-- ONBOARDING -->
@@ -104,32 +154,29 @@
   <!-- HOME -->
   <section id="screen-home" class="hidden">
     <div id="resume-banner"></div>
-    <div class="card">
-      <h2>Start a practice interview</h2>
-      <p class="hint">Wear earphones during the call, so the interviewer's voice doesn't echo back into your mic.</p>
-      <div class="row-btns">
-        <button class="primary" id="btn-new" type="button">New interview</button>
+    <div class="card newcard">
+      <div>
+        <h2>Start a practice interview</h2>
+        <p class="hint">Wear earphones during the call, so the interviewer's voice doesn't echo back into your mic.</p>
       </div>
+      <button class="primary" id="btn-new" type="button">New interview</button>
     </div>
+    <div class="stats hidden" id="stats"></div>
     <div class="card">
       <h2>Your interviews</h2>
       <div id="history-empty" class="hint">No interviews yet.</div>
-      <div class="table-wrap">
-        <table id="history-table" class="hidden">
-          <thead><tr><th>Date</th><th>Company</th><th>Round</th><th>Score</th><th>Result</th></tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
+      <div id="history-list"></div>
     </div>
   </section>
 
   <!-- SETTINGS -->
   <section id="screen-settings" class="hidden">
-    <div class="card">
+    <nav class="side" aria-label="Settings sections"><a href="#set-keys">AI keys</a><a href="#set-ai">Which AI</a><a href="#set-you">You</a><a href="#set-resume">Resume</a><a href="#set-devices">Mic and speakers</a><a href="#set-data">Your data</a><a href="#set-danger">Danger zone</a></nav>
+    <div class="card" id="set-keys">
       <h2>AI keys</h2>
       <div id="settings-keys"></div>
     </div>
-    <div class="card">
+    <div class="card" id="set-ai">
       <h2>Which AI does what</h2>
       <label for="s-live">Live voice interviewer</label>
       <select id="s-live"></select>
@@ -138,38 +185,42 @@
       <p class="hint">Claude can write briefs and score, but it can't hold a live voice call. For the call you need a Gemini or OpenAI key.</p>
       <div id="providers-msg"></div>
     </div>
-    <div class="card">
+    <div class="card" id="set-you">
       <h2>You</h2>
       <label for="s-family">Field</label><select id="s-family"></select>
       <label for="s-level">Experience</label><select id="s-level"></select>
       <label class="check"><input type="checkbox" id="s-camera"> Use my camera during calls (pictures go to Google Gemini; snapshots kept 30 days)</label>
       <div id="profile-settings-msg"></div>
     </div>
-    <div class="card">
+    <div class="card" id="set-resume">
       <h2>Resume</h2>
       <div id="settings-resume"></div>
     </div>
-    <div class="card">
+    <div class="card" id="set-devices">
       <h2>Mic and speakers</h2>
       <div id="settings-devices"></div>
     </div>
-    <div class="card">
+    <div class="card" id="set-data">
       <h2>Your data</h2>
       <p class="hint" id="account-line"></p>
       <div class="row-btns">
         <a class="button" href="/api/export" id="btn-export">Download my data</a>
         <button id="btn-signout" type="button">Sign out</button>
-        <button class="danger" id="btn-delete-account" type="button">Delete account and all data</button>
       </div>
-      <div id="account-msg"></div>
       <p class="hint">Camera snapshots are deleted after 30 days, interviews after 1 year. <a href="/privacy.html">Privacy notice</a></p>
+    </div>
+    <div class="card zone" id="set-danger">
+      <h2>Danger zone</h2>
+      <p class="hint">Deletes your account and everything in it. This can't be undone.</p>
+      <button class="danger" id="btn-delete-account" type="button">Delete account and all data</button>
+      <div id="account-danger-msg"></div>
     </div>
   </section>
 
   <!-- SETUP -->
   <section id="screen-setup" class="hidden">
     <div class="card">
-      <h2>1. The job</h2>
+      <h2><span class="num">1</span>The job</h2>
       <div class="row">
         <div><label for="q-company">Company name</label><input type="text" id="q-company" maxlength="200" autocomplete="off"></div>
         <div><label for="q-role">Role title</label><input type="text" id="q-role" maxlength="200" autocomplete="off"></div>
@@ -182,21 +233,21 @@
       </div>
     </div>
     <div class="card">
-      <h2>2. Round and length</h2>
+      <h2><span class="num">2</span>Round and length</h2>
       <label>Round</label>
       <div class="seg" id="round-seg"></div>
       <label>Length</label>
       <div class="seg" id="length-seg"></div>
     </div>
     <div class="card">
-      <h2>3. Interview brief</h2>
+      <h2><span class="num">3</span>Interview brief</h2>
       <p class="hint">The AI researches the company and prepares questions from the JD and your resume. Read it and fix anything wrong.</p>
       <button id="btn-gen-brief" type="button">Prepare the interview</button>
       <div id="brief-msg"></div>
       <textarea id="brief" class="hidden" maxlength="20000"></textarea>
     </div>
     <div class="card hidden" id="card-precall">
-      <h2>4. Quick check, then start</h2>
+      <h2><span class="num">4</span>Quick check, then start</h2>
       <div id="precall-devices"></div>
       <label class="check"><input type="checkbox" id="c-earphones"> I'm wearing earphones (or I'm in a quiet room with low speaker volume)</label>
       <div id="setup-msg"></div>
@@ -212,7 +263,7 @@
         <button class="primary" id="btn-reinterview" type="button">Re-interview</button>
         <button id="btn-rescore" type="button">Re-score</button>
         <button id="btn-download" type="button">Download PDF</button>
-        <button id="btn-delete" type="button">Delete</button>
+        <details class="more"><summary>More</summary><div><button id="btn-delete" type="button">Delete</button></div></details>
       </div>
       <div id="report-msg" role="status" aria-live="polite"></div>
     </div>

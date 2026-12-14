@@ -50,14 +50,18 @@ export class DeviceCheck {
       <p class="hint" data-meter-hint>Say something. The bar should move.</p>
       ${canSpeaker ? `<label>Speaker or earphones</label><select data-k="speaker"><option value="">System default</option>${opts("audiooutput", this.sel.speaker)}</select>` : ""}
       <div class="row-btns"><button type="button" data-act="beep">Play test sound</button></div>
-      ${this.camera ? `<label>Camera</label><select data-k="camera">${opts("videoinput", this.sel.camera)}</select><video class="preview" data-preview autoplay muted playsinline></video>` : ""}
+      ${this.camera ? `<label>Camera</label><select data-k="camera">${opts("videoinput", this.sel.camera)}</select><video class="preview" data-preview autoplay muted playsinline></video><p class="cam-ok hidden" data-cam-ok>Your camera works.</p>` : ""}
       <div data-msg></div>`;
     this.el.querySelectorAll("select[data-k]").forEach((s) => (s.onchange = () => { this.sel[s.dataset.k] = s.value; saveDevices(this.sel); if (s.dataset.k !== "speaker") this.restart(); }));
     this.sel.mic = this.stream.getAudioTracks()[0]?.getSettings().deviceId || this.sel.mic;
     if (this.camera) this.sel.camera = this.stream.getVideoTracks()[0]?.getSettings().deviceId || this.sel.camera;
     saveDevices(this.sel);
     this.el.querySelector("[data-act=beep]").onclick = () => this.beep();
-    if (this.camera) this.el.querySelector("[data-preview]").srcObject = this.stream;
+    if (this.camera) {
+      const v = this.el.querySelector("[data-preview]");
+      v.onplaying = () => this.el.querySelector("[data-cam-ok]").classList.remove("hidden");
+      v.srcObject = this.stream;
+    }
     this.meter();
     this.ok = true;
     track("device_check_ok");
@@ -77,7 +81,7 @@ export class DeviceCheck {
       let s = 0; for (const v of data) s += v * v;
       const rms = Math.sqrt(s / data.length);
       bar.style.width = Math.min(100, rms * 600) + "%";
-      if (!heard && rms > 0.02) { heard = true; hint.textContent = "Your mic works."; }
+      if (!heard && rms > 0.02) { heard = true; hint.textContent = "Your mic works."; hint.classList.add("ok"); }
       this.raf = requestAnimationFrame(loop);
     };
     loop();
