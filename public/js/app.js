@@ -138,18 +138,19 @@ const GUIDES = {
     <p class="msg info">Claude can't hold a live voice call. With only a Claude key, calls run in <b>backup voice mode</b> (Chrome or Edge on a computer; the interviewer can't interrupt you). Claude is great for briefs and scoring alongside a Gemini or OpenAI key.</p></details>`,
 };
 function keyPanel(el, onChange) {
-  let provider = "gemini";
+  let provider = ""; // nothing picked until the user chooses
   let open = null; // "add", or the provider whose key is being replaced
   let note = null; // { provider, text, kind } shown on that key's card
   const draw = () => {
     const saved = ME.keys.map((k) => k.provider);
     const unsaved = Object.keys(PROVIDER_LABEL).filter((p) => !saved.includes(p));
     const adding = !saved.length || (open === "add" && unsaved.length > 0);
-    if (adding && !unsaved.includes(provider)) provider = unsaved[0];
+    if (adding && !unsaved.includes(provider)) provider = "";
     const target = adding ? provider : open;
+    const cancel = saved.length ? `<button type="button" data-cancel>Cancel</button>` : "";
     const form = `<label for="key-input">Paste your ${adding ? "" : "new "}${esc(PROVIDER_LABEL[target])} API key</label>
       <div class="field-row"><input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste key here"><button type="button" data-show>Show</button></div>
-      <div class="row-btns"><button type="button" class="primary" data-save>Save and test</button>${saved.length ? `<button type="button" data-cancel>Cancel</button>` : ""}</div>
+      <div class="row-btns"><button type="button" class="primary" data-save>Save and test</button>${cancel}</div>
       <p class="hint">${adding ? "Your key is encrypted and stored on our server. It is never shown again and never sent to your browser." : "Your current key stays until the new one passes the test."}</p>
       <div data-form-msg></div>`;
     const cards = ME.keys.map((k) => `<div class="saved-key" data-key="${esc(k.provider)}">
@@ -161,13 +162,13 @@ function keyPanel(el, onChange) {
           : `<div class="row-btns"><button type="button" data-replace="${esc(k.provider)}">Replace key</button><button type="button" data-test="${esc(k.provider)}">Test key</button><button type="button" data-del="${esc(k.provider)}">Remove</button></div>`}
         <div data-msg></div></div>`).join("");
     const picker = `<label for="${el.id}-provider">AI provider</label>
-      <select id="${el.id}-provider">${unsaved.map((p) => `<option value="${p}"${p === provider ? " selected" : ""}>${esc(PROVIDER_LABEL[p])} · ${PROVIDER_NOTE[p]}</option>`).join("")}</select>
-      ${adding ? (saved.length ? GUIDES[provider].replace(" open>", ">") : GUIDES[provider]) : ""}`;
-    el.innerHTML = cards + (adding ? picker + form
+      <select id="${el.id}-provider"><option value="" disabled${provider ? "" : " selected"}>Choose your API provider</option>${unsaved.map((p) => `<option value="${p}"${p === provider ? " selected" : ""}>${esc(PROVIDER_LABEL[p])} · ${PROVIDER_NOTE[p]}</option>`).join("")}</select>
+      ${adding && provider ? (saved.length ? GUIDES[provider].replace(" open>", ">") : GUIDES[provider]) : ""}`;
+    el.innerHTML = cards + (adding ? picker + (provider ? form : `<div class="row-btns">${cancel}</div>`)
       : unsaved.length ? `<button type="button" class="add-key" data-add>+ Add another API key</button>` : "");
     const card = (p) => el.querySelector(`[data-key="${p}"] [data-msg]`);
     if (note && card(note.provider)) showMsg(card(note.provider), note.text, note.kind);
-    const show = (next) => { open = next; note = null; provider = "gemini"; draw(); };
+    const show = (next) => { open = next; note = null; provider = ""; draw(); };
     el.querySelectorAll("[data-replace]").forEach((b) => (b.onclick = () => { show(b.dataset.replace); el.querySelector("#key-input").focus(); }));
     if (el.querySelector("[data-add]")) el.querySelector("[data-add]").onclick = () => { show("add"); el.querySelector("select").focus(); };
     if (el.querySelector("[data-cancel]")) el.querySelector("[data-cancel]").onclick = () => show(null);
