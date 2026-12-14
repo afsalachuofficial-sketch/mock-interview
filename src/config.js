@@ -13,9 +13,18 @@ export const DEFAULT_CONFIG = {
     gemini: {
       live: ["gemini-4-live", "gemini-3.8-live", "gemini-3.1-flash-live-preview"],
       text: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
-      // Models with free Google Search grounding (quick brief research).
-      search: ["gemini-2.5-flash", "gemini-2.5-flash-lite"],
+      // Models that can use Google Search grounding for the brief. Gemini 2.5 was shut down in Oct 2026;
+      // keep this list in step with Google's grounding docs or the brief silently loses web search.
+      // On Gemini 3+ search is free up to 5,000 queries a month per key, then billed to the user's key.
+      search: ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+      // Faster models tried first for the brief (search + writing; speed matters more than depth there).
+      fast: ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+      // Thinking level per model (generationConfig.thinkingConfig.thinkingLevel). Lower = faster.
+      // Unlisted Gemini 3+/4 models get "low". 3.8-flash has no "minimal".
+      thinking: { "gemini-3.8-flash": "low", "gemini-3.6-flash": "minimal", "gemini-3.5-flash-lite": "minimal", "gemini-3.1-flash-lite": "minimal" },
+      // Set voiceName to force one voice. Empty: picked from the interviewer's gender.
       voiceName: "",
+      voices: { male: "Charon", female: "Kore" },
       // Live WebSocket endpoints tried in order with an ephemeral token.
       liveWs: [
         "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained",
@@ -27,6 +36,7 @@ export const DEFAULT_CONFIG = {
       text: ["gpt-5.5-mini", "gpt-5.5", "gpt-5-mini", "gpt-5", "gpt-4.1-mini", "gpt-4o-mini"],
       transcribe: "gpt-4o-mini-transcribe",
       voice: "marin",
+      voices: { male: "cedar", female: "marin" },
     },
     anthropic: {
       text: ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-sonnet-4-5", "claude-haiku-4-5"],

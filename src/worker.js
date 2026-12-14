@@ -2,7 +2,7 @@
 import { loadConfig, publicConfig, roundLabel } from "./config.js";
 import { encryptSecret, decryptSecret, makeSessionCookie, clearSessionCookie, readSession, verifyGoogleIdToken, randomId } from "./security.js";
 import { FriendlyError, PROVIDERS, pickModels, generate, geminiLiveToken, openaiRealtimeSecret } from "./providers.js";
-import { briefPrompt, interviewerSystemPrompt, scoringPrompt, cameraPrompt, BACKUP_SUFFIX } from "./prompts.js";
+import { briefPrompt, interviewerSystemPrompt, interviewerGender, scoringPrompt, cameraPrompt, BACKUP_SUFFIX } from "./prompts.js";
 
 const MAX_BODY = 512 * 1024;
 const MAX_TRANSCRIPT = 300 * 1024;
@@ -311,13 +311,14 @@ route("POST", "/api/brief", async ({ env, uid, request, cfg }) => {
   const provider = textProvider(u, p);
   const { key, models } = await keyWithModels(env, cfg, uid, provider);
   const prompt = briefPrompt(cfg, { company, role: str(b.role, 200), jd, family: b.family, level: b.level, round: b.round || "hm", resume: await resumeText(env, uid), tz: str(b.tz, 60) });
-  let out;
-  try { out = await generate(cfg, provider, key, models, { prompt, search: true, temperature: 0.3, timeoutSeconds: 60 }); }
+  let out; const t0 = Date.now();
+  try { out = await generate(cfg, provider, key, models, { prompt, search: true, fast: true, temperature: 0.3, timeoutSeconds: 50 }); }
   catch (e) {
     if (e.code === "key_invalid" || String(e.code).startsWith("quota")) throw e;
-    out = await generate(cfg, provider, key, models, { prompt, search: false, temperature: 0.3, timeoutSeconds: 60 });
+    out = await generate(cfg, provider, key, models, { prompt, search: false, fast: true, temperature: 0.3, timeoutSeconds: 50 });
   }
-  await logEvent(env, uid, "brief_ok", provider);
+  // Timing only (no content), to measure speed changes.
+  await logEvent(env, uid, "brief_ok", `${provider} ${out.model} ${out.searched ? "search" : "nosearch"} ${Date.now() - t0}ms`);
   return json({ brief: out.text, searched: out.searched });
 });
 
@@ -342,7 +343,7 @@ route("POST", "/api/sessions", async ({ env, uid, request, cfg }) => {
     VALUES (?, ?, 'in_call', ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?)`)
     .bind(id, uid, str(b.company, 200) || field("COMPANY") || "Company", str(b.role, 200) || field("ROLE"), family, level, round, length, ["gemini", "openai"].includes(b.provider) ? b.provider : null, brief, str(b.jd, 15000).trim() || null, interviewer, now(), now()).run();
   await logEvent(env, uid, "call_started", `${family}/${level}/${round}/${length}`);
-  return json({ id, interviewer, roundLabel: roundLabel(cfg, family, round) });
+  return json({ id, interviewer, gender: interviewerGender(brief), roundLabel: roundLabel(cfg, family, round) });
 });
 
 route("GET", "/api/sessions", async ({ env, uid }) => {
@@ -426,7 +427,8 @@ route("POST", "/api/sessions/:id/live", async ({ env, uid, params, request, cfg 
   const u = await getUser(env, uid); const p = profileOf(u);
   const provider = ["gemini", "openai"].includes(b.provider) ? b.provider : p.liveProvider;
   const system = interviewerSystemPrompt(cfg, s, await resumeText(env, uid), str(b.tz, 60));
-  if (!provider) return json({ provider: null, system });
+  const gender = interviewerGender(s.brief);
+  if (!provider) return json({ provider: null, system, gender });
   const { key, models } = await keyWithModels(env, cfg, uid, provider);
   if (!models.live) return json({ provider: null, system, reason: "no_live_model" });
   await env.DB.prepare("UPDATE sessions SET provider = ? WHERE id = ?").bind(provider, s.id).run();
@@ -439,17 +441,17 @@ route("POST", "/api/sessions/:id/live", async ({ env, uid, params, request, cfg 
       if (e.detail) e.message = `Google refused live voice (${e.detail.replace(/\s+/g, " ").slice(0, 120)})`;
       throw e;
     }
-    return json({ provider, model: models.live, token: t.token, expiresAt: t.expiresAt, system, voiceName: cfg.models.gemini.voiceName, wsUrls: cfg.models.gemini.liveWs });
+    return json({ provider, model: models.live, token: t.token, expiresAt: t.expiresAt, system, gender, voiceName: cfg.models.gemini.voiceName || (cfg.models.gemini.voices || {})[gender] || "", wsUrls: cfg.models.gemini.liveWs });
   }
   const M = cfg.models.openai;
   const t = await openaiRealtimeSecret(key, {
     type: "realtime", model: models.live, instructions: system,
     audio: {
       input: { transcription: { model: M.transcribe }, turn_detection: { type: "server_vad", silence_duration_ms: cfg.call.silenceToEndTurnMs } },
-      output: { voice: M.voice },
+      output: { voice: (M.voices || {})[gender] || M.voice },
     },
   });
-  return json({ provider, model: models.live, token: t.token, expiresAt: t.expiresAt });
+  return json({ provider, model: models.live, token: t.token, expiresAt: t.expiresAt, gender });
 });
 
 /* Backup voice mode: one interviewer turn through the text model. */
@@ -478,7 +480,9 @@ route("POST", "/api/sessions/:id/score-run", async ({ env, uid, params, request,
   const u = await getUser(env, uid); const p = profileOf(u);
   const provider = textProvider(u, p);
   const { key, models } = await keyWithModels(env, cfg, uid, provider);
+  const t0 = Date.now();
   const out = await generate(cfg, provider, key, models, { prompt: scoringPrompt(cfg, s, transcript, await resumeText(env, uid), str(b.tz, 60)), json: true, temperature: 0.4, timeoutSeconds: 120 });
+  await logEvent(env, uid, "score_run", `${provider} ${out.model} ${transcript.length}turns ${Date.now() - t0}ms`);
   return json({ run: parseJSONLoose(out.text), model: out.model, provider });
 });
 

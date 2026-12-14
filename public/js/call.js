@@ -51,6 +51,7 @@ export class CallSession {
     this.title = `${info.company} · ${info.roundLabel}`;
     this.preferProvider = info.provider || null;
     this.forceBackup = !!info.forceBackup;
+    this.gender = info.gender || "";
   }
 
   log(e) { this.events.push({ t: Date.now(), e: String(e).slice(0, 300) }); this.dirty = true; }
@@ -106,6 +107,7 @@ export class CallSession {
       catch (e) { this.log("live token failed: " + e.code); live = { provider: null, error: e }; }
     }
     this.system = live && live.system;
+    if (live && live.gender) this.gender = live.gender;
     try {
       if (live && live.provider === "gemini") { this.engine = new GeminiEngine(this, live); }
       else if (live && live.provider === "openai") { this.engine = new OpenAIEngine(this, live); }
@@ -479,6 +481,21 @@ class OpenAIEngine {
 /* =====================================================================
    BACKUP: browser speech recognition + browser voice + text model on our server
    ===================================================================== */
+/* Browsers don't report a voice's gender, so guess it from common voice names. */
+const MALE_VOICE = /\b(male|man|rishi|ravi|prabhat|hemant|madhur|daniel|david|mark|george|james|guy|ryan|aaron|alex|fred|thomas|oliver|arthur|liam|eric|brian|christopher|roger|steffan|william|tom|reed|rocko|grandpa|eddy)\b/i;
+const FEMALE_VOICE = /\b(female|woman|heera|neerja|veena|lekha|kalpana|swara|aditi|raveena|samantha|zira|susan|hazel|karen|moira|tessa|serena|kate|fiona|victoria|allison|ava|joanna|jenny|aria|sonia|libby|emma|michelle|catherine|natasha|clara|kendra|kimberly|salli|ivy|nicky|shelley|sandy|flo|grandma)\b/i;
+function voiceGender(v) { return FEMALE_VOICE.test(v.name) ? "female" : MALE_VOICE.test(v.name) ? "male" : ""; }
+function pickBrowserVoice(voices, gender) {
+  const en = voices.filter((x) => /^en/i.test(x.lang));
+  const india = en.filter((x) => /^en[-_]IN$/i.test(x.lang));
+  if (gender) {
+    const match = (list) => list.find((x) => voiceGender(x) === gender);
+    const v = match(india) || match(en);
+    if (v) return v;
+  }
+  return india[0] || en[0] || null;
+}
+
 class BackupEngine {
   constructor(sess) { this.sess = sess; this.history = []; this.pending = ""; this.speaking = false; this.thinking = false; this.notes = []; this.canInterrupt = false; }
   async start(resumed) {
@@ -536,9 +553,10 @@ class BackupEngine {
       try { this.rec.stop(); } catch { /* ignore */ }
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "en-IN"; u.rate = 1.02;
-      const voices = speechSynthesis.getVoices();
-      const v = voices.find((x) => x.lang === "en-IN") || voices.find((x) => /^en/.test(x.lang));
+      const v = pickBrowserVoice(speechSynthesis.getVoices(), this.sess.gender);
       if (v) u.voice = v;
+      // No voice of the right gender on this device: lower or raise the pitch a little.
+      if (this.sess.gender && (!v || voiceGender(v) !== this.sess.gender)) u.pitch = this.sess.gender === "male" ? 0.75 : 1.2;
       u.onend = u.onerror = () => { this.speaking = false; resolve(); };
       speechSynthesis.speak(u);
     });

@@ -21,6 +21,7 @@ export function briefPrompt(cfg, { company, role, jd, family, level, round, resu
 COMPANY: ${clip(company, 200)}
 ROLE: ${clip(role, 200) || "(infer from the JD)"}
 INTERVIEWER: (invent a realistic name and a fitting title for a ${roundLabel(cfg, family, round)} interviewer at this company)
+INTERVIEWER GENDER: (male or female, matching the name above; write only the one word)
 ABOUT THE COMPANY: (5-8 lines, including recent news)
 WHAT THE ROLE NEEDS: (from the JD)
 MUST-HAVES: (the 2-3 most critical skills from the JD)
@@ -43,8 +44,20 @@ ${clip(resume, 15000) || "(not provided)"}
 """`;
 }
 
+/** Reads the interviewer's gender from a brief: "male", "female" or "" if unknown. */
+export function interviewerGender(brief) {
+  const b = String(brief || "");
+  const g = /^[ \t]*INTERVIEWER GENDER[ \t]*:[ \t]*\(?[ \t]*(male|female|man|woman)\b/im.exec(b);
+  if (g) return /^(female|woman)$/i.test(g[1]) ? "female" : "male";
+  const line = (/^[ \t]*INTERVIEWER[ \t]*:[ \t]*(.+)$/im.exec(b) || [])[1] || "";
+  if (/\b(female|woman|she|her|ms|mrs|miss)\b/i.test(line)) return "female";
+  if (/\b(male|man|he|his|mr)\b/i.test(line)) return "male";
+  return "";
+}
+
 export function interviewerSystemPrompt(cfg, s, resume, tz) {
   const L = levelOf(cfg, s.level);
+  const gender = interviewerGender(s.brief);
   let roundText;
   if (s.round === "full") {
     roundText = `This is a FULL LOOP: several back-to-back rounds in one call, each with a different interviewer. Run them in this order, switching only when the system tells you to:\n` +
@@ -57,9 +70,10 @@ export function interviewerSystemPrompt(cfg, s, resume, tz) {
     const r = roundSpec(cfg, s.role_family, s.round);
     roundText = `ROUND: ${r.label}. You are ${r.interviewer}.\n${r.style}`;
   }
+  const voiceText = gender ? `\n\nYOUR VOICE: you speak with a ${gender} voice, so you are a ${gender} interviewer with a ${gender} name.${s.round === "full" ? ` The voice cannot change during the call, so every colleague you hand over to is also ${gender}, with a ${gender} name.` : ""}` : "";
   return `${todayLine(tz)}
 
-${cfg.interviewerRules}
+${cfg.interviewerRules}${voiceText}
 
 CANDIDATE LEVEL: ${L.who}. ${L.probe} Hold them to the bar of ${L.bar}.
 
