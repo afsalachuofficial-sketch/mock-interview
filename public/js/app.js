@@ -137,6 +137,11 @@ const GUIDES = {
     <li>Add credit under Billing, then click <b>Create Key</b>, copy it, paste it below.</li></ol>
     <p class="msg info">Claude can't hold a live voice call. With only a Claude key, calls run in <b>backup voice mode</b> (Chrome or Edge on a computer; the interviewer can't interrupt you). Claude is great for briefs and scoring alongside a Gemini or OpenAI key.</p></details>`,
 };
+const KEY_NOTE = `<details class="keynote"><summary>New to this? What is an API key?</summary>
+  <p><b>What it is.</b> It works like a password. It lets this app use an AI service, such as Google Gemini, so your interviewer can talk and listen.</p>
+  <p><b>Why we ask.</b> The AI runs on your own account, so we don't charge you. Gemini has a free plan you can practise on.</p>
+  <p><b>Is it safe?</b> We lock it (encrypt it) on our server and use it only to reach your AI service. It is never shown again, and you can remove it any time in Settings.</p></details>
+  <p class="hint trust"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="22" width="28" height="20" rx="4"/><path d="M16 22 v-6 q0 -9 8 -9 q8 0 8 9 v6 M24 30 v5"/></svg>We never sell your details. Your key is stored encrypted.</p>`;
 function keyPanel(el, onChange) {
   let provider = ""; // nothing picked until the user chooses
   let open = null; // "add", or the provider whose key is being replaced
@@ -164,7 +169,7 @@ function keyPanel(el, onChange) {
     const picker = `<label for="${el.id}-provider">AI provider</label>
       <select id="${el.id}-provider"><option value="" disabled${provider ? "" : " selected"}>Choose your API provider</option>${unsaved.map((p) => `<option value="${p}"${p === provider ? " selected" : ""}>${esc(PROVIDER_LABEL[p])} · ${PROVIDER_NOTE[p]}</option>`).join("")}</select>
       ${adding && provider ? (saved.length ? GUIDES[provider].replace(" open>", ">") : GUIDES[provider]) : ""}`;
-    el.innerHTML = cards + (adding ? picker + (provider ? form : `<div class="row-btns">${cancel}</div>`)
+    el.innerHTML = KEY_NOTE + cards + (adding ? picker + (provider ? form : `<div class="row-btns">${cancel}</div>`)
       : unsaved.length ? `<button type="button" class="add-key" data-add>+ Add another API key</button>` : "");
     const card = (p) => el.querySelector(`[data-key="${p}"] [data-msg]`);
     if (note && card(note.provider)) showMsg(card(note.provider), note.text, note.kind);
@@ -172,6 +177,9 @@ function keyPanel(el, onChange) {
     el.querySelectorAll("[data-replace]").forEach((b) => (b.onclick = () => { show(b.dataset.replace); el.querySelector("#key-input").focus(); }));
     if (el.querySelector("[data-add]")) el.querySelector("[data-add]").onclick = () => { show("add"); el.querySelector("select").focus(); };
     if (el.querySelector("[data-cancel]")) el.querySelector("[data-cancel]").onclick = () => show(null);
+    const picking = el.querySelector("select");
+    // Close the explanation as soon as the provider list is used. Safari may not focus on click, hence both.
+    if (picking) picking.onfocus = picking.onmousedown = () => { el.querySelector(".keynote").open = false; };
     if (el.querySelector("select")) el.querySelector("select").onchange = (ev) => { provider = ev.target.value; draw(); el.querySelector("select").focus(); };
     if (el.querySelector("[data-save]")) {
       el.querySelector("[data-show]").onclick = (ev) => {
