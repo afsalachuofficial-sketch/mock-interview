@@ -1,7 +1,7 @@
 /* Mock Interview API (Cloudflare Worker). Static files are served from public/. */
 import { loadConfig, publicConfig, roundLabel } from "./config.js";
 import { encryptSecret, decryptSecret, makeSessionCookie, clearSessionCookie, readSession, verifyGoogleIdToken, randomId } from "./security.js";
-import { FriendlyError, PROVIDERS, pickModels, generate, geminiLiveToken, openaiRealtimeSecret } from "./providers.js";
+import { FriendlyError, PROVIDERS, pickModels, generate, streamBrief, geminiLiveToken, openaiRealtimeSecret } from "./providers.js";
 import { briefPrompt, interviewerSystemPrompt, interviewerGender, scoringPrompt, cameraPrompt, BACKUP_SUFFIX } from "./prompts.js";
 
 const MAX_BODY = 512 * 1024;
@@ -303,7 +303,7 @@ route("DELETE", "/api/resume", async ({ env, uid }) => {
 });
 
 /* ---------- brief (quick mode: company + JD) ---------- */
-route("POST", "/api/brief", async ({ env, uid, request, cfg }) => {
+route("POST", "/api/brief", async ({ env, ctx, uid, request, cfg }) => {
   const b = await body(request);
   const company = str(b.company, 200).trim(), jd = str(b.jd, 15000).trim();
   if (!company || jd.length < 50) throw new FriendlyError("brief_input", "Add the company name and paste the full job description.");
@@ -313,11 +313,29 @@ route("POST", "/api/brief", async ({ env, uid, request, cfg }) => {
   const { key, models } = await keyWithModels(env, cfg, uid, provider);
   const prompt = briefPrompt(cfg, { company, role: str(b.role, 200), jd, family: b.family, level: b.level, round: b.round || "hm", resume: await resumeText(env, uid), tz: str(b.tz, 60) });
   // No web search: the AI's own knowledge is much faster, and the brief tells the user to check company facts.
+  // The brief is streamed as one JSON object per line, so it shows on screen while it is written.
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter(), enc = new TextEncoder();
+  const send = (o) => { writer.write(enc.encode(JSON.stringify(o) + "\n")).catch(() => {}); };
   const t0 = Date.now();
-  const out = await generate(cfg, provider, key, models, { prompt, fast: true, temperature: 0.3, timeoutSeconds: 50 });
-  // Timing only (no content), to measure speed.
-  await logEvent(env, uid, "brief_ok", `${out.model} ${Date.now() - t0}ms ${(out.attempts || []).length} tries`);
-  return json({ brief: out.text });
+  // Per-model timing and error codes (no content) when a brief fails, needs another model or is slow.
+  const trace = async (attempts) => {
+    try { await env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (?, 'brief_trace', ?, ?)").bind(uid, (attempts || []).join(" | ").slice(0, 500), now()).run(); } catch { /* never block */ }
+  };
+  ctx.waitUntil((async () => {
+    try {
+      const out = await streamBrief(cfg, provider, key, models, { prompt, temperature: 0.3 }, send);
+      const ms = Date.now() - t0;
+      await logEvent(env, uid, "brief_ok", `${out.model} first ${out.firstMs}ms total ${ms}ms`);
+      if ((out.attempts || []).length > 1 || ms > 30000) await trace(out.attempts);
+      send({ done: true });
+    } catch (e) {
+      if (!(e instanceof FriendlyError)) console.error("brief_error", e && e.stack);
+      await trace(e.attempts || [String(e && e.message)]);
+      send({ error: e instanceof FriendlyError ? { code: e.code, message: e.message } : { code: "server_error", message: "Something went wrong on our side. Try again in a moment." } });
+    } finally { writer.close().catch(() => {}); }
+  })());
+  return new Response(readable, { headers: { ...SEC_HEADERS, "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform" } });
 });
 
 /* ---------- sessions ---------- */

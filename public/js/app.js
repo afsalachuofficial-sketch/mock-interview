@@ -1,5 +1,5 @@
 /* Main app: sign-in, onboarding, settings, setup, history and reports. */
-import { api, tz, track, reportError } from "./api.js";
+import { api, apiStream, tz, track, reportError } from "./api.js";
 import { $, esc, showMsg, showBusy, fillSelect } from "./ui.js";
 import { DeviceCheck, browserProblems, isIOS, savedDevices } from "./devices.js";
 import { pdfToText } from "./pdf.js";
@@ -368,16 +368,28 @@ $("btn-gen-brief").onclick = async () => {
   const company = $("q-company").value.trim(), jd = $("q-jd").value.trim();
   if (!company || jd.length < 50) return showMsg($("brief-msg"), "Add the company name and paste the full job description.", "err");
   const btn = $("btn-gen-brief"); btn.disabled = true;
-  const t0 = Date.now();
-  const tick = setInterval(() => showBusy($("brief-msg"), `Preparing questions for ${company}… ${Math.round((Date.now() - t0) / 1000)} s (usually 15 to 30 s)`), 1000);
+  const t0 = Date.now(), box = $("brief");
+  const old = box.value, wasHidden = box.classList.contains("hidden");
+  // No starting a call on a half-written brief.
+  $("btn-start").disabled = true; box.readOnly = true;
+  let text = "";
+  const tick = setInterval(() => showBusy($("brief-msg"), `${text ? "Writing the brief" : "Preparing questions for " + company}… ${Math.round((Date.now() - t0) / 1000)} s`), 1000);
   try {
-    const r = await api("/api/brief", { method: "POST", body: { company, role: $("q-role").value.trim(), jd, family: $("q-family").value, level: $("q-level").value, round: setup.round, tz: tz() } });
-    $("brief").value = r.brief;
-    $("brief").classList.remove("hidden");
+    await apiStream("/api/brief", { company, role: $("q-role").value.trim(), jd, family: $("q-family").value, level: $("q-level").value, round: setup.round, tz: tz() }, (e) => {
+      text = e.reset ? "" : text + e.t;
+      box.value = text;
+      box.classList.remove("hidden");
+      box.scrollTop = box.scrollHeight;
+    });
+    box.value = text.trim();
+    box.scrollTop = 0;
     showMsg($("brief-msg"), "Ready. Company details come from the AI's own knowledge, so check them. Fix anything wrong, then do the quick check.", "ok");
     showPrecall();
-  } catch (e) { showMsg($("brief-msg"), e.message, "err"); }
-  finally { clearInterval(tick); btn.disabled = false; btn.textContent = "Prepare again"; }
+  } catch (e) {
+    box.value = old; box.classList.toggle("hidden", wasHidden);
+    showMsg($("brief-msg"), e.message, "err");
+  }
+  finally { clearInterval(tick); btn.disabled = false; btn.textContent = "Prepare again"; $("btn-start").disabled = false; box.readOnly = false; }
 };
 function showPrecall() {
   $("card-precall").classList.remove("hidden");

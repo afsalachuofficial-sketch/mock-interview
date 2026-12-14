@@ -127,6 +127,107 @@ export async function generate(cfg, provider, key, models, opts) {
   throw lastErr;
 }
 
+/* ---------- streamed brief ----------
+   Gemini free-tier models are sometimes very slow, so two race: the first to write text wins and the
+   other is cancelled. A model that fails or goes quiet is replaced by the next one.
+   emit({ t }) sends text as it arrives; emit({ reset: true }) throws away a half-written brief.
+   OpenAI and Claude keys are paid per request, so they are not raced: one call, one chunk. */
+export async function streamBrief(cfg, provider, key, models, opts, emit) {
+  const t0 = Date.now();
+  if (provider !== "gemini") {
+    const out = await generate(cfg, provider, key, models, { ...opts, fast: true, timeoutSeconds: 50 });
+    emit({ t: out.text });
+    return { model: out.model, firstMs: Date.now() - t0, attempts: out.attempts };
+  }
+  const limits = { firstMs: 20000, idleMs: 15000, lastStartMs: 45000, ...opts.limits };
+  const queue = [...new Set([...(models.fast || []), ...models.text])];
+  if (!queue.length) throw new FriendlyError("no_model", "Your key can't use any of the AI models this app needs. Try another provider in Settings.");
+  const attempts = [], errors = [], running = new Set();
+  let winner = null;
+
+  return new Promise((resolve, reject) => {
+    const cancelOthers = (keep) => {
+      for (const x of running) if (x !== keep) { x.lost = true; x.ctrl.abort(); running.delete(x); queue.unshift(x.model); }
+    };
+    const fill = () => {
+      while (!winner && running.size < 2 && queue.length && Date.now() - t0 < limits.lastStartMs) start(queue.shift());
+    };
+    const start = (model) => {
+      const racer = { model, ctrl: new AbortController(), lost: false };
+      const t1 = Date.now();
+      let firstMs = 0;
+      running.add(racer);
+      streamGemini(key, model, opts, models.thinking, racer.ctrl, limits, (text) => {
+        if (racer.lost) return;
+        if (!winner) { winner = racer; firstMs = Date.now() - t0; cancelOthers(racer); }
+        emit({ t: text });
+      }).then(() => {
+        if (racer.lost) return;
+        attempts.push(`${model} ok ${Date.now() - t1}ms`);
+        resolve({ model, firstMs, attempts });
+      }).catch((e) => {
+        if (racer.lost) return;
+        running.delete(racer);
+        attempts.push(`${model} ${e.code || "error"} ${Date.now() - t1}ms ${(e.detail || e.message || "").slice(0, 120)}`);
+        errors.push(e);
+        if (winner === racer) { winner = null; emit({ reset: true }); }
+        if (e.code === "key_invalid" || e.code === "quota_billing") { cancelOthers(racer); return fail(e); }
+        fill();
+        // Report the most useful error: "not offered to your key" says the least.
+        if (!running.size) fail([...errors].reverse().find((x) => x.code !== "model_missing") || e);
+      });
+    };
+    const fail = (e) => { e.attempts = attempts; reject(e); };
+    fill();
+  });
+}
+
+/** One streamed Gemini call. Times out if no text starts, or if it goes quiet part way. */
+async function streamGemini(key, model, o, thinking, ctrl, limits, onText) {
+  let timer, wrote = false;
+  const wait = (ms) => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), ms); };
+  wait(limits.firstMs);
+  try {
+    const body = { contents: [{ role: "user", parts: [{ text: o.prompt }] }], generationConfig: { temperature: o.temperature ?? 0.4 } };
+    const level = geminiThinking(model, thinking);
+    if (level) body.generationConfig.thinkingConfig = level;
+    const send = () => fetch(`${GEMINI}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal: ctrl.signal,
+    });
+    let r = await send();
+    if (r.status === 400 && level) {
+      const err = await providerError("gemini", r.clone());
+      if (/thinking/i.test(err.detail || "")) { delete body.generationConfig.thinkingConfig; r = await send(); }
+    }
+    if (!r.ok) throw await providerError("gemini", r);
+
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "", finished = false;
+    for (;;) {
+      const { value, done } = await reader.read();
+      buf += done ? "\n" : dec.decode(value, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const j = JSON.parse(line.slice(5));
+        if (j.error) throw new FriendlyError("provider_down", "Google Gemini is having trouble right now. Try again in a few minutes.", 503);
+        const cand = (j.candidates || [])[0] || {};
+        if (cand.finishReason === "STOP" || cand.finishReason === "MAX_TOKENS") finished = true;
+        const text = (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+        if (text) { wrote = true; onText(text); }
+        if (wrote) wait(limits.idleMs);
+      }
+      if (done) break;
+    }
+    if (!wrote || !finished) throw new FriendlyError("empty", "The AI's answer was cut off. Try again.", 502);
+  } catch (e) {
+    if (e instanceof FriendlyError) throw e;
+    if (ctrl.signal.aborted) throw new FriendlyError("timeout", "The AI took too long to answer. Try again.", 504);
+    throw new FriendlyError("network", "Our server couldn't reach the AI provider. Try again in a moment.", 502);
+  } finally { clearTimeout(timer); ctrl.abort(); }
+}
+
 function dataUrlParts(d) {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(d || "");
   return m ? { mime: m[1], data: m[2] } : null;
