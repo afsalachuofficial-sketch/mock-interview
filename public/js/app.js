@@ -35,6 +35,16 @@ function go(name) {
   if (name === "home") renderHome();
   if (name === "settings") renderSettings();
   if (name === "setup") renderSetup();
+  if (name === "signin") playSample();
+}
+// Sample video on the landing card. It is played from a blob because Workers static files ignore
+// Range requests, which Safari needs for video. With reduced motion only the poster shows.
+function playSample() {
+  const v = $("sample-video");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (v.autoplay) return void v.play().catch(() => {});
+  v.autoplay = true;
+  fetch("/media/candidate.mp4").then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { v.src = URL.createObjectURL(b); }).catch(() => {});
 }
 function stopChecks() { activeChecks.forEach((c) => c.stop()); activeChecks = []; }
 $("nav-home").onclick = () => go("home");

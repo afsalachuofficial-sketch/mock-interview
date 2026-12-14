@@ -67,6 +67,7 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 - Gemini model lists rot. Google shuts models down (2.5 Flash went in Oct 2026); when `models.gemini.search` held only 2.5 models, every brief silently lost web search. Keep `search`, `fast` and `thinking` in `src/config.js` in step with Google's grounding and thinking docs. `searched` comes from the response's `groundingMetadata`, not from attaching the tool.
 - Speed: Gemini 3+ thinks at medium/high by default, which made briefs ~1 min. `thinking` sets low/minimal per model. Scoring passes and camera notes run in parallel in the browser. `brief_ok` and `score_run` events log model and ms (no content) for measuring.
 - The brief is streamed (`streamBrief`, NDJSON to the browser) because free-tier Gemini calls can take 50 s or more. Two Gemini models race and the first to write wins; a silent or failing one is replaced. OpenAI and Claude are not raced (paid per request). Failed or slow briefs leave a `brief_trace` row in `errors`.
+- Workers static assets ignore `Range` requests (always 200), and Safari needs ranges to play video. The landing card video (`public/media/`) is therefore fetched and played from a blob URL (`playSample` in `app.js`).
 - Brave blocks the browser speech APIs that backup voice mode needs. Test in Chrome or Edge.
 
 ## Conventions

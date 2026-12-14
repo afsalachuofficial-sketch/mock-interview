@@ -239,7 +239,10 @@ body[data-screen=signin] main { max-width: 1180px; }
 .frameo { background: var(--org); border-radius: 24px; padding: 12px; }
 .callp { display: grid; grid-template-rows: auto 1fr auto auto; min-height: clamp(320px, 40vw, 440px); padding: 16px; border-radius: 16px; background: #0d100a; color: #eef0e6; }
 .callp .callbar { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: #b7bca8; }
-.callp .stage { display: grid; place-items: center; }
+.callp .stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+.callp .tile video { transform: none; }
+.callp .tile:first-child { padding: 16px 0 8px; }
+.callp .tile:first-child .name { margin-top: 20px; }
 .callp .orb { width: clamp(110px, 13vw, 160px); }
 .callp .subs { max-width: 46ch; margin: 10px auto 14px; text-align: center; font-size: 18px; }
 .callp .dock { display: flex; justify-content: center; gap: 10px; }
@@ -365,6 +368,9 @@ main.legal h2 { font-size: 22px; margin-top: 32px; scroll-margin-top: 16px; }
   .initial { width: min(90px, 12vh); }
   .tile:first-child .name { margin-top: 22px; }
   .cam-off { gap: 12px; }
+  .callp .stage { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .callp .tile:first-child { padding: 24px 0 10px; }
+  .callp .tile:last-child { aspect-ratio: 16 / 9; }
 }
 
 /* Narrow phones: keep the logo, About and Sign in on one line. */
