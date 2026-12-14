@@ -24,7 +24,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .brand b { width: 34px; height: 34px; border-radius: 9px; background: var(--yel); display: grid; place-items: center; font-weight: 900; border: 1.5px solid var(--ink); transition: transform .3s var(--ease); }
 .brand:hover b { transform: rotate(-8deg); }
 /* Same cut last letter as the big wordmark (.word). */
-.brand .app-name { margin-right: -.233em; clip-path: inset(0 .233em 0 0); }
+.brand .app-name { line-height: 1; margin-right: -.199em; clip-path: polygon(-.2em -.2em, calc(100% - .432em) -.2em, calc(100% - .126em) 1.2em, -.2em 1.2em); }
 .topbar nav { display: flex; gap: 6px; align-items: center; }
 .topbar nav button { border-color: transparent; }
 .topbar nav button[aria-current=page] { background: var(--yel); border-color: var(--ink); }
@@ -286,9 +286,9 @@ body[data-screen=signin] main { max-width: 1180px; }
 .ycta { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-top: 48px; padding: clamp(24px, 4vw, 44px); border: 1.5px solid var(--ink); border-radius: 22px; background-color: var(--yel); }
 .ycta h2 { font-size: clamp(27px, 3.6vw, 42px); font-weight: 900; margin: 0 0 10px; max-width: 18ch; }
 .ycta svg { width: 200px; flex: none; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-/* The last letter is cut on purpose, by the same share at every screen size. */
+/* The last letter is cut on purpose, on a slant that follows its own stroke, the same at every screen size. */
 .word { container-type: inline-size; margin: 36px 0 -30px; overflow: hidden; text-align: center; font-family: var(--h); font-weight: 900; line-height: 1; white-space: nowrap; }
-.word span { display: inline-block; vertical-align: top; font-size: clamp(40px, 12vw, 160px); font-size: min(13.4cqi, 160px); letter-spacing: -.055em; margin-right: -.202em; clip-path: inset(0 .202em 0 0); }
+.word span { display: inline-block; vertical-align: top; font-size: clamp(40px, 12vw, 160px); font-size: min(13.4cqi, 160px); letter-spacing: -.055em; margin-right: -.167em; clip-path: polygon(-.2em -.2em, calc(100% - .38em) -.2em, calc(100% - .1em) 1.2em, -.2em 1.2em); }
 .js .reveal { opacity: 0; transform: translateY(24px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
 .js .reveal.in { opacity: 1; transform: none; }
 
