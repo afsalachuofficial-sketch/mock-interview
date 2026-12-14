@@ -237,13 +237,18 @@ body[data-screen=signin] main { max-width: 1180px; }
 .d3 { right: 4%; top: 48%; animation-delay: -4s; }
 .d4 { right: 10%; top: 8%; width: 54px; animation-delay: -1s; }
 .frameo { background: var(--org); border-radius: 24px; padding: 12px; }
-.callp { display: grid; grid-template-rows: auto 1fr auto auto; min-height: clamp(320px, 40vw, 440px); padding: 16px; border-radius: 16px; background: #0d100a; color: #eef0e6; }
+.callp { display: grid; grid-template-rows: auto 1fr auto auto; padding: 16px; border-radius: 16px; background: #0d100a; color: #eef0e6; }
 .callp .callbar { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: #b7bca8; }
 .callp .stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .callp .tile video { transform: none; }
-.callp .tile:first-child { padding: 16px 0 8px; }
-.callp .tile:first-child .name { margin-top: 20px; }
-.callp .orb { width: clamp(110px, 13vw, 160px); }
+/* The video tile keeps the clip's own shape, so nothing is cropped; the orb tile takes the same height. */
+.callp .tile:last-child { aspect-ratio: 16 / 9; }
+.callp .tile:first-child { container-type: size; padding-bottom: 32px; }
+.callp .tile:first-child .name { position: absolute; margin: 0; background: rgba(0, 0, 0, .55); font-size: 13px; }
+/* Orb inside a fixed ring, both sized from the tile, so a full breath never leaves it. */
+.callp .orbit { width: min(220px, 90cqh, 70cqw); aspect-ratio: 1; display: grid; place-items: center; border: 2px solid rgba(251, 229, 77, .35); border-radius: 50%; }
+.callp .orb { width: 66%; box-shadow: 0 0 24px rgba(251, 229, 77, .25); }
+.callp .orb::before, .callp .orb::after { content: none; }
 .callp .subs { max-width: 46ch; margin: 10px auto 14px; text-align: center; font-size: 18px; }
 .callp .dock { display: flex; justify-content: center; gap: 10px; }
 .callp .dock i { padding: 8px 18px; border-radius: 99px; background: #232a1a; font: 600 13px var(--h); font-style: normal; }
@@ -369,8 +374,7 @@ main.legal h2 { font-size: 22px; margin-top: 32px; scroll-margin-top: 16px; }
   .tile:first-child .name { margin-top: 22px; }
   .cam-off { gap: 12px; }
   .callp .stage { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .callp .tile:first-child { padding: 24px 0 10px; }
-  .callp .tile:last-child { aspect-ratio: 16 / 9; }
+  .callp .tile:first-child { height: 190px; }
 }
 
 /* Narrow phones: keep the logo, About and Sign in on one line. */
