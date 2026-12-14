@@ -164,7 +164,7 @@ function keyPanel(el, onChange) {
       <select id="${el.id}-provider">${unsaved.map((p) => `<option value="${p}"${p === provider ? " selected" : ""}>${esc(PROVIDER_LABEL[p])} · ${PROVIDER_NOTE[p]}</option>`).join("")}</select>
       ${adding ? (saved.length ? GUIDES[provider].replace(" open>", ">") : GUIDES[provider]) : ""}`;
     el.innerHTML = cards + (adding ? picker + form
-      : unsaved.length ? `<button type="button" class="add-key" data-add>+ Add another AI key</button>` : "");
+      : unsaved.length ? `<button type="button" class="add-key" data-add>+ Add another API key</button>` : "");
     const card = (p) => el.querySelector(`[data-key="${p}"] [data-msg]`);
     if (note && card(note.provider)) showMsg(card(note.provider), note.text, note.kind);
     const show = (next) => { open = next; note = null; provider = "gemini"; draw(); };
@@ -267,7 +267,7 @@ async function renderHome() {
   const stuck = HISTORY.find((s) => s.status === "in_call" || s.status === "scoring");
   $("resume-banner").innerHTML = stuck ? `<div class="msg info">Your interview with ${esc(stuck.company)} wasn't finished or scored. <button type="button" id="btn-finish-stuck">Score what was saved</button></div>` : "";
   if (stuck) $("btn-finish-stuck").onclick = () => openReport(stuck.id, true);
-  if (!ME.keys.length) showMsg($("global-msg"), "Add an AI key in Settings to start practising.", "info");
+  if (!ME.keys.length) showMsg($("global-msg"), "Add an API key in Settings to start practising.", "info");
 }
 
 function renderStats() {
@@ -334,7 +334,7 @@ const setup = { round: "hm", length: null, type: null }; // type: "video" (camer
 const TYPE_LABEL = { video: "Video interview", voice: "Voice only" };
 let PREFILL = null; // a past interview to copy into the setup form (Re-interview)
 function renderSetup() {
-  if (!ME.keys.length) { go("settings"); showMsg($("global-msg"), "Add an AI key first.", "err"); return; }
+  if (!ME.keys.length) { go("settings"); showMsg($("global-msg"), "Add an API key first.", "err"); return; }
   const p = PREFILL; PREFILL = null;
   if (p) {
     $("q-company").value = p.company || ""; $("q-role").value = p.role || ""; $("q-jd").value = p.jd || "";

@@ -8,7 +8,7 @@
 <meta property="og:site_name" content="Mock Interview">
 <meta property="og:url" content="https://mock-interview.afsalachu.workers.dev/">
 <meta property="og:title" content="Mock Interview">
-<meta property="og:description" content="Practise job interviews with a realistic AI interviewer by voice. Free, bring your own AI key.">
+<meta property="og:description" content="Practise job interviews with a realistic AI interviewer by voice. Free, bring your own API key.">
 <meta property="og:image" content="https://mock-interview.afsalachu.workers.dev/og.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -16,14 +16,14 @@
 <meta property="og:image:alt" content="Mock Interview: practise interviews out loud, get hired.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Mock Interview">
-<meta name="twitter:description" content="Practise job interviews with a realistic AI interviewer by voice. Free, bring your own AI key.">
+<meta name="twitter:description" content="Practise job interviews with a realistic AI interviewer by voice. Free, bring your own API key.">
 <meta name="twitter:image" content="https://mock-interview.afsalachu.workers.dev/og.png">
 <meta name="twitter:image:alt" content="Mock Interview: practise interviews out loud, get hired.">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<meta name="description" content="Practise job interviews with a realistic AI interviewer by voice. Free, bring your own AI key.">
+<meta name="description" content="Practise job interviews with a realistic AI interviewer by voice. Free, bring your own API key.">
 <link rel="stylesheet" href="/app.css">
 <link rel="preload" href="/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script type="module" src="/js/motion.js"></script>
@@ -56,7 +56,7 @@
       <svg class="doodle d2" viewBox="0 0 110 110" aria-hidden="true"><path d="M18 20 L96 34 L84 100 L8 84 Z"/><path class="draw" pathLength="100" d="M26 44 q8 -8 16 0 t16 0 t16 0 M24 60 q8 -8 16 0 t16 0 M40 80 q6 -14 12 0 q6 -14 12 0 q4 -8 10 -2"/></svg>
       <svg class="doodle d3" viewBox="0 0 100 120" aria-hidden="true"><path d="M20 10 L92 22 L82 112 L10 100 Z"/><path class="draw" pathLength="100" d="M30 36 q8 -8 16 0 t16 0 t14 0 M28 56 q8 -8 16 0 t16 0 M34 84 q4 -14 10 0 q5 -14 10 0 q5 -10 14 -2"/></svg>
       <svg class="doodle d4" viewBox="0 0 60 80" aria-hidden="true"><rect x="18" y="6" width="24" height="40" rx="12"/><path d="M10 34 q0 20 20 20 q20 0 20 -20 M30 54 v14 M18 70 h24"/></svg>
-      <span class="badge"><i aria-hidden="true">✦</i>Free · bring your own AI key</span>
+      <span class="badge"><i aria-hidden="true">✦</i>Free · bring your own API key</span>
       <h1>Practise interviews out loud, get <span class="hl">hired.</span></h1>
       <p>An AI interviewer reads your resume and the job description, calls you by voice, asks follow-ups, cuts in when you ramble, and gives you a scored report with quotes from your own answers.</p>
       <div id="signin-msg"></div>
@@ -91,7 +91,7 @@
     <div class="faq" id="faq">
       <h2>Questions people ask</h2>
       <details open><summary>Is it really free?</summary><p>The app is free. The interviewer runs on your own AI account. Google Gemini has a free tier and is the easiest way to start.</p></details>
-      <details><summary>Which AI keys work?</summary><p>Gemini or OpenAI for the live voice call. With only a Claude key, calls run in backup voice mode (Chrome or Edge on a computer).</p></details>
+      <details><summary>Which API keys work?</summary><p>Gemini or OpenAI for the live voice call. With only a Claude key, calls run in backup voice mode (Chrome or Edge on a computer).</p></details>
       <details><summary>What happens to my data?</summary><p>Your key is stored encrypted and never shown again. Transcripts and reports stay in your account for up to 1 year, and you can delete them any time.</p></details>
       <details><summary>Is the score a hiring decision?</summary><p>No. This is a practice tool and the score is an AI estimate. Use it to find what to fix.</p></details>
       <details><summary>What do I need?</summary><p>A recent Chrome, Edge or Safari, a microphone, and ideally earphones so the interviewer's voice doesn't echo.</p></details>
@@ -113,7 +113,7 @@
     <ol class="steps" id="onboard-steps">
       <li data-step="consent">Privacy</li>
       <li data-step="profile">You</li>
-      <li data-step="key">AI key</li>
+      <li data-step="key">API key</li>
       <li data-step="resume">Resume</li>
       <li data-step="devices">Mic check</li>
     </ol>
@@ -147,7 +147,7 @@
     </div>
 
     <div class="card hidden" data-panel="key">
-      <h2>Connect your AI key</h2>
+      <h2>Connect your API key</h2>
       <p>The interviewer runs on your own AI account, so this app stays free. Pick one. <b>Google Gemini is free</b> and the easiest start.</p>
       <div class="key-box" id="onboard-key"></div>
       <div class="row-btns">
@@ -197,9 +197,9 @@
 
   <!-- SETTINGS -->
   <section id="screen-settings" class="hidden">
-    <nav class="side" aria-label="Settings sections"><a href="#set-keys">AI keys</a><a href="#set-ai">Which AI</a><a href="#set-you">You</a><a href="#set-resume">Resume</a><a href="#set-devices">Mic and speakers</a><a href="#set-data">Your data</a><a href="#set-danger">Danger zone</a></nav>
+    <nav class="side" aria-label="Settings sections"><a href="#set-keys">API keys</a><a href="#set-ai">Which AI</a><a href="#set-you">You</a><a href="#set-resume">Resume</a><a href="#set-devices">Mic and speakers</a><a href="#set-data">Your data</a><a href="#set-danger">Danger zone</a></nav>
     <div class="card" id="set-keys">
-      <h2>AI keys</h2>
+      <h2>API keys</h2>
       <div id="settings-keys"></div>
     </div>
     <div class="card" id="set-ai">

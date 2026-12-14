@@ -4,7 +4,7 @@ Practise job interviews out loud with a realistic AI interviewer, then get a det
 
 - For job seekers from fresher to senior, across tech, data, product, design, sales, marketing, operations, finance, HR and support.
 - Sign in with Google. Upload your resume (PDF), paste a job description, pick a round and length.
-- Bring your own AI key: **Google Gemini** (free tier, live voice), **OpenAI** (live voice), or **Anthropic Claude** (briefs and scoring; calls run in backup voice mode because Claude has no realtime voice API).
+- Bring your own API key: **Google Gemini** (free tier, live voice), **OpenAI** (live voice), or **Anthropic Claude** (briefs and scoring; calls run in backup voice mode because Claude has no realtime voice API).
 - Practice tool only. Not a hiring assessment. Not affiliated with any company you practise for.
 
 ## How it works
