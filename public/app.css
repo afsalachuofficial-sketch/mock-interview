@@ -67,13 +67,10 @@ button:disabled { opacity: .5; cursor: default; }
 .row > * { flex: 1; min-width: 200px; }
 .row-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
 .seg { display: flex; flex-wrap: wrap; gap: 8px; }
-.seg button, .tabs button { border-color: var(--line); background: #fff; }
-.seg button.on, .tabs button.on { background: var(--yel); border-color: var(--ink); }
+.seg button { border-color: var(--line); background: #fff; }
+.seg button.on { background: var(--yel); border-color: var(--ink); }
 .seg button.on { animation: pop .3s var(--ease); }
 .seg-ghost { position: fixed; z-index: 4; pointer-events: none; border-radius: 10px; background: var(--yel); opacity: .65; }
-.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
-.tabs button { flex-direction: column; gap: 0; padding: 12px; font-size: 16px; }
-.tabs small { font: 400 14px var(--s); color: var(--muted); }
 
 /* ---------- messages ---------- */
 .msg { padding: 11px 15px; border-radius: 10px; margin: 10px 0; font-size: 16px; animation: rise .35s var(--ease); border: 1.5px solid transparent; }

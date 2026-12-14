@@ -39,6 +39,12 @@ function go(name) {
 function stopChecks() { activeChecks.forEach((c) => c.stop()); activeChecks = []; }
 $("nav-home").onclick = () => go("home");
 $("nav-settings").onclick = () => go("settings");
+// Logo: go home in-app once signed in. Before consent, fall back to the plain link to "/".
+document.querySelector(".brand").onclick = (e) => {
+  if (!ME || !ME.consent.age || !ME.consent.privacy) return;
+  e.preventDefault();
+  go("home");
+};
 
 async function refreshMe() { ME = await api("/api/me"); return ME; }
 
@@ -82,7 +88,7 @@ function showStep(step) {
   document.querySelectorAll("#onboard-steps li").forEach((li, i) => { li.classList.toggle("on", i === idx); li.classList.toggle("done", i < idx); });
   document.querySelectorAll("[data-panel]").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== step));
   window.scrollTo(0, 0);
-  if (step === "consent") $("c-camera").checked = !!ME.consent.camera;
+  if (step === "consent") { $("c-age").checked = !!ME.consent.age; $("c-privacy").checked = !!ME.consent.privacy; $("c-camera").checked = !!ME.consent.camera; }
   if (step === "profile") { familySelect($("p-family"), ME.profile.family); levelSelect($("p-level"), ME.profile.level); }
   if (step === "key") keyPanel($("onboard-key"), () => $("btn-key-next").classList.toggle("hidden", !ME.keys.length));
   if (step === "resume") resumePanel($("onboard-resume"));
@@ -90,14 +96,18 @@ function showStep(step) {
 }
 $("btn-consent").onclick = async () => {
   if (!$("c-age").checked || !$("c-privacy").checked) return showMsg($("consent-msg"), "Please tick the first two boxes to continue.", "err");
+  // Came here via Back with nothing changed: don't save consent again.
+  if (ME.consent.age && ME.consent.privacy && $("c-camera").checked === !!ME.consent.camera) return showStep("profile");
   try { await api("/api/me/consent", { method: "POST", body: { age: true, privacy: true, camera: $("c-camera").checked } }); await refreshMe(); showStep("profile"); }
   catch (e) { showMsg($("consent-msg"), e.message, "err"); }
 };
 $("btn-profile").onclick = async () => {
+  if ($("p-family").value === ME.profile.family && $("p-level").value === ME.profile.level) return showStep("key");
   try { await api("/api/me/profile", { method: "POST", body: { family: $("p-family").value, level: $("p-level").value } }); await refreshMe(); showStep("key"); }
   catch (e) { showMsg($("profile-msg"), e.message, "err"); }
 };
 $("btn-key-next").onclick = () => showStep("resume");
+document.querySelectorAll("[data-back]").forEach((b) => (b.onclick = () => showStep(STEPS[STEPS.indexOf(b.closest("[data-panel]").dataset.panel) - 1])));
 $("btn-resume-skip").onclick = () => showStep("devices");
 $("btn-resume-next").onclick = () => showStep("devices");
 $("btn-onboard-done").onclick = async () => { await finishOnboarding(); go("home"); };
@@ -132,14 +142,15 @@ function keyPanel(el, onChange) {
         <div class="hint">${k.live ? "Live voice + reports" : "Reports and backup voice only"}</div></div>
         <button type="button" data-test="${esc(k.provider)}">Test key</button><button type="button" data-del="${esc(k.provider)}">Remove</button></div>`).join("");
     el.innerHTML = `${have ? `<div>${have}</div><h3>Add another key</h3>` : ""}
-      <div class="tabs">${Object.keys(PROVIDER_LABEL).map((p) => `<button type="button" data-p="${p}" class="${p === provider ? "on" : ""}">${esc(PROVIDER_LABEL[p])}<small>${PROVIDER_NOTE[p]}</small></button>`).join("")}</div>
+      <label for="${el.id}-provider">AI provider</label>
+      <select id="${el.id}-provider">${Object.keys(PROVIDER_LABEL).map((p) => `<option value="${p}"${p === provider ? " selected" : ""}>${esc(PROVIDER_LABEL[p])} · ${PROVIDER_NOTE[p]}</option>`).join("")}</select>
       ${have ? GUIDES[provider].replace(" open>", ">") : GUIDES[provider]}
       <label for="key-input">Paste your ${esc(PROVIDER_LABEL[provider])} API key</label>
       <div class="field-row"><input type="password" id="key-input" autocomplete="off" spellcheck="false" placeholder="Paste key here"><button type="button" data-show>Show</button></div>
       <div class="row-btns"><button type="button" class="primary" data-save>Save and test</button></div>
       <p class="hint">Your key is encrypted and stored on our server. It is never shown again and never sent to your browser.</p>
       <div data-msg></div>`;
-    el.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { provider = b.dataset.p; draw(); }));
+    el.querySelector("select").onchange = (ev) => { provider = ev.target.value; draw(); el.querySelector("select").focus(); };
     el.querySelector("[data-show]").onclick = (ev) => {
       const i = el.querySelector("#key-input"), hidden = i.type === "password";
       i.type = hidden ? "text" : "password";

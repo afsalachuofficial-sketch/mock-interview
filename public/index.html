@@ -122,14 +122,20 @@
       <label for="p-level">Experience</label>
       <select id="p-level"></select>
       <div id="profile-msg"></div>
-      <button class="primary" id="btn-profile" type="button">Continue</button>
+      <div class="row-btns">
+        <button type="button" data-back>Back</button>
+        <button class="primary" id="btn-profile" type="button">Continue</button>
+      </div>
     </div>
 
     <div class="card hidden" data-panel="key">
       <h2>Connect your AI key</h2>
       <p>The interviewer runs on your own AI account, so this app stays free. Pick one. <b>Google Gemini is free</b> and the easiest start.</p>
       <div class="key-box" id="onboard-key"></div>
-      <button id="btn-key-next" class="primary hidden" type="button">Continue</button>
+      <div class="row-btns">
+        <button type="button" data-back>Back</button>
+        <button id="btn-key-next" class="primary hidden" type="button">Continue</button>
+      </div>
     </div>
 
     <div class="card hidden" data-panel="resume">
@@ -137,6 +143,7 @@
       <p>The interviewer reads it and asks about it, like a real one. PDF only, up to 5 MB. We keep the text, not the file.</p>
       <div id="onboard-resume"></div>
       <div class="row-btns">
+        <button type="button" data-back>Back</button>
         <button id="btn-resume-skip" type="button">Skip for now</button>
         <button id="btn-resume-next" class="primary" type="button">Continue</button>
       </div>
@@ -146,6 +153,7 @@
       <h2>Check your mic and speakers</h2>
       <div id="onboard-devices"></div>
       <div class="row-btns">
+        <button type="button" data-back>Back</button>
         <button id="btn-onboard-done" class="primary" type="button">Finish</button>
       </div>
     </div>
