@@ -44,8 +44,9 @@ class VoiceMeter {
    Session: shared by all engines
    ===================================================================== */
 export class CallSession {
-  constructor({ C, info, cameraOn, devices, onEnded }) {
-    Object.assign(this, { C, cameraOn, devices, onEnded });
+  constructor({ C, info, cameraOn, userName, devices, onEnded }) {
+    Object.assign(this, { C, cameraOn, userName, devices, onEnded });
+    this.callType = info.callType;
     this.id = info.id; this.length = info.length; this.round = info.round; this.family = info.family; this.interviewer = info.interviewer || "Interviewer";
     this.transcript = info.transcript || []; this.events = info.events || [];
     this.mode = "live"; this.ended = false; this.dirty = false; this.snapsKept = 0;
@@ -83,18 +84,28 @@ export class CallSession {
     $("ai-avatar").textContent = (this.interviewer[0] || "I").toUpperCase();
     $("call-title").textContent = this.title;
     $("captions").innerHTML = "";
-    $("cam-off").classList.toggle("hidden", this.cameraOn);
+    $("self-initial").textContent = (this.userName || "You")[0].toUpperCase();
     setStatus("wait", "Starting your microphone…");
+    const video = this.cameraOn ? { width: { ideal: 960 }, height: { ideal: 540 }, deviceId: this.devices.camera ? { exact: this.devices.camera } : undefined } : false;
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, deviceId: this.devices.mic ? { exact: this.devices.mic } : undefined };
+    let camWhy = this.callType === "voice" ? "Voice only" : "Camera off";
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: this.cameraOn ? { width: { ideal: 960 }, height: { ideal: 540 }, deviceId: this.devices.camera ? { exact: this.devices.camera } : undefined } : false,
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, deviceId: this.devices.mic ? { exact: this.devices.mic } : undefined },
-      });
+      try { this.stream = await navigator.mediaDevices.getUserMedia({ video, audio }); }
+      catch (e) {
+        if (!video) throw e;
+        // A blocked or busy camera shouldn't stop the interview: carry on with the mic.
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio });
+        this.cameraOn = false;
+        camWhy = e.name === "NotAllowedError" ? "Camera blocked" : "Camera unavailable";
+        this.log("camera_failed: " + e.name);
+      }
     } catch (e) {
       this.close();
       throw new Error(e.name === "NotAllowedError" ? "Your browser blocked the microphone. Allow microphone access (the icon in the address bar) and try again."
-        : e.name === "NotFoundError" ? "No microphone found. Plug one in or pick another in the mic check." : "Couldn't open your microphone or camera. Close other apps using them and try again.");
+        : e.name === "NotFoundError" ? "No microphone found. Plug one in or pick another in the mic check." : "Couldn't open your microphone. Close other apps using it and try again.");
     }
+    $("cam-why").textContent = camWhy;
+    $("cam-off").classList.toggle("hidden", this.cameraOn);
     $("self-video").srcObject = this.cameraOn ? this.stream : null;
     this.meter = new VoiceMeter(this.stream);
     this.wireButtons();

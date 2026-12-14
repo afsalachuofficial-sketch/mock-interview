@@ -419,7 +419,7 @@ async function runCall(info) {
   stopChecks();
   const sess = new CallSession({
     C, info: { ...info, provider: ME.profile.liveProvider || null, forceBackup: !ME.keys.some((k) => k.live) },
-    cameraOn: info.callType === "video" && !!ME.consent.camera, devices: savedDevices(),
+    cameraOn: info.callType === "video" && !!ME.consent.camera, userName: ME.user.name, devices: savedDevices(),
     onEnded: (id) => openReport(id, true),
   });
   try { await sess.start(); }
