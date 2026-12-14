@@ -28,6 +28,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .topbar nav button[aria-current=page] { background: var(--yel); border-color: var(--ink); }
 .navlink { text-decoration: none; padding: 6px 10px; background: linear-gradient(var(--yel), var(--yel)) 0 90% / 0 40% no-repeat; transition: background-size .3s var(--ease); }
 .navlink:hover { background-size: 100% 40%; }
+.navlink[aria-current=page] { background-size: 100% 100%; border-radius: 8px; }
 
 /* ---------- layout ---------- */
 main { max-width: 900px; margin: 26px auto; padding: 0 16px; }
@@ -323,6 +324,7 @@ main.legal h2 { font-size: 22px; margin-top: 32px; scroll-margin-top: 16px; }
 @media (max-width: 720px) {
   body { font-size: 16px; }
   .navlink { display: none; }
+  .navlink.keep { display: inline-block; padding: 6px 8px; }
   .doodle { display: none; }
   .brand { font-size: 17px; }
   .topbar { padding: 7px 8px; gap: 6px; top: 6px; }
@@ -350,6 +352,44 @@ main.legal h2 { font-size: 22px; margin-top: 32px; scroll-margin-top: 16px; }
   .initial { width: min(90px, 12vh); }
   .tile:first-child .name { margin-top: 22px; }
   .cam-off { gap: 12px; }
+}
+
+/* Narrow phones: keep the logo, About and Sign in on one line. */
+@media (max-width: 400px) {
+  .brand { font-size: 15px; gap: 7px; }
+  .brand b { width: 30px; height: 30px; }
+  .topbar nav .button { padding: 6px 10px; }
+}
+
+/* ---------- about: creator card ---------- */
+main.about h1 { text-align: center; }
+.creator { position: relative; display: flex; align-items: center; justify-content: center; gap: 40px; padding: 48px 40px; border: 1.5px solid var(--ink); border-radius: 22px; background-color: var(--cream); overflow: hidden; }
+.creator svg { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.creator .spark { position: absolute; top: 16px; right: 18px; width: 64px; height: 64px; stroke: var(--org); }
+.snap { position: relative; flex: none; width: 292px; aspect-ratio: 292 / 420; }
+.snap i, .snap figure { position: absolute; width: 264px; height: 380px; border: 1.5px solid var(--ink); border-radius: 20px; }
+.snap .back { left: 0; top: 18px; background: var(--teal); rotate: -6deg; }
+.snap .front { left: 22px; top: 6px; background: var(--pink); rotate: 5deg; }
+.snap figure { left: 12px; top: 14px; margin: 0; padding: 10px 10px 46px; background: #fff; border-radius: 16px; box-shadow: 6px 6px 0 var(--ink); rotate: -1.5deg; }
+.snap img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.snap figcaption { position: absolute; left: 0; right: 0; bottom: 11px; text-align: center; font: 800 15px var(--h); }
+.snap .tape { left: 104px; top: 2px; width: 80px; height: 24px; border-width: 1px; border-radius: 0; background: rgba(251, 229, 77, .9); rotate: -4deg; }
+.creator .mic { position: absolute; right: -20px; bottom: -4px; width: 64px; height: 80px; }
+.creator .mic rect { fill: var(--yel); }
+.who { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.creator .who h2 { margin: 0; font-size: 33px; font-weight: 900; }
+.who .hl { display: table; }
+.creator .wave { width: 135px; height: 40px; fill: var(--ink); stroke: none; }
+.who .button.primary { box-shadow: 4px 4px 0 var(--yel); }
+@media (max-width: 720px) {
+  .creator { flex-direction: column; gap: 26px; padding: 30px 12px 34px; }
+  .who { align-items: center; text-align: center; }
+  .creator .who h2 { font-size: 34px; }
+  .who .hl { margin: 0 auto; }
+  .snap { width: 242px; aspect-ratio: 242 / 354; }
+  .snap i, .snap figure { width: 214px; height: 314px; }
+  .snap .tape { left: 79px; width: 80px; height: 24px; }
+  .creator .mic { right: -14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

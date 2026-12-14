@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL("../public/" + p, import.meta.url));
 
 test("public pages have a link preview image that exists", () => {
-  for (const page of ["index.html", "privacy.html", "terms.html"]) {
+  for (const page of ["index.html", "about.html", "privacy.html", "terms.html"]) {
     const html = read(page).toString();
     const image = html.match(/property="og:image" content="(https:\/\/[^"]+)"/);
     assert.ok(image, page + " needs an absolute og:image");

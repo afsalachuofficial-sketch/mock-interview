@@ -14,7 +14,7 @@ One Cloudflare Worker serves everything (free plan is enough).
 |---|---|
 | `public/` | Static app: plain HTML, CSS, JS modules. No build step, no third-party scripts. |
 | `public/_headers` | Strict CSP and security headers. No inline scripts or styles. |
-| `public/og.png`, icons, `site.webmanifest` | Link preview and favicons. The og/twitter tags in the three HTML pages use the absolute live URL; change it if the domain changes. |
+| `public/og.png`, icons, `site.webmanifest` | Link preview and favicons. The og/twitter tags in the HTML pages use the absolute live URL; change it if the domain changes. |
 | `public/js/app.js` | Screens: onboarding, home, setup, settings, report. |
 | `public/js/call.js` | Live call: Gemini Live / OpenAI Realtime engines, backup voice mode. |
 | `public/js/scoring.js` | Combines scoring runs, verifies quotes against the transcript. |
@@ -57,7 +57,7 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 - Google sign-in uses the OAuth code flow with PKCE and a signed HttpOnly cookie. State-changing requests need a same-origin `Origin` and `X-Requested-With: mi`.
 - Strict CSP, no inline scripts.
 - Prompts and model lists live in `src/config.js` so they can be changed without code edits.
-- No personal data of the owner anywhere in the repo (a test checks the config).
+- No personal data of the owner anywhere in the repo (a test checks the config). One exception, chosen by the owner: `public/about.html` shows their name, photo (`public/creator.jpg`) and LinkedIn link.
 
 ## Gotchas learned
 
