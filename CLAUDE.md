@@ -14,6 +14,7 @@ One Cloudflare Worker serves everything (free plan is enough).
 |---|---|
 | `public/` | Static app: plain HTML, CSS, JS modules. No build step, no third-party scripts. |
 | `public/_headers` | Strict CSP and security headers. No inline scripts or styles. |
+| `public/og.png`, icons, `site.webmanifest` | Link preview and favicons. The og/twitter tags in the three HTML pages use the absolute live URL; change it if the domain changes. |
 | `public/js/app.js` | Screens: onboarding, home, setup, settings, report. |
 | `public/js/call.js` | Live call: Gemini Live / OpenAI Realtime engines, backup voice mode. |
 | `public/js/scoring.js` | Combines scoring runs, verifies quotes against the transcript. |
