@@ -1,0 +1,38 @@
+{
+  // Cloudflare Worker: serves the app (public/) and the API (src/worker.js).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mock-interview",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // API routes go to the Worker first; everything else is a static file.
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mock-interview",
+      // Replace with the id printed by: npx wrangler d1 create mock-interview
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Daily clean-up of old snapshots and expired sessions (retention policy).
+  "triggers": { "crons": ["30 21 * * *"] },
+  "vars": {
+    // Public OAuth client id from Google Cloud Console (not a secret).
+    "GOOGLE_CLIENT_ID": "REPLACE_ME.apps.googleusercontent.com",
+    "APP_NAME": "Mock Interview",
+    "SUPPORT_EMAIL": "REPLACE_ME@example.com",
+    // Name of the Grievance Officer (India DPDP Act). Contact is SUPPORT_EMAIL.
+    "GRIEVANCE_OFFICER": "REPLACE_ME"
+  },
+  // Secrets (set with `npx wrangler secret put NAME`, never commit them):
+  //   KEY_ENCRYPTION_SECRET  32+ random characters, encrypts users' API keys
+  //   SESSION_SECRET         32+ random characters, signs login cookies
+  //   GOOGLE_CLIENT_SECRET   from the same Google OAuth client as GOOGLE_CLIENT_ID
+  "observability": { "enabled": true }
+}

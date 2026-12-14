@@ -1,0 +1,103 @@
+/* Report rendering and scoring flow. */
+import { api, tz, track, reportError } from "./api.js";
+import { esc, showBusy, showMsg } from "./ui.js";
+import { combineRuns, deliveryMetrics, roundLabel } from "./scoring.js";
+
+const VCLASS = { strongyes: "v-strongyes", yes: "v-yes", no: "v-no", strongno: "v-strongno" };
+export const verdictClass = (key) => VCLASS[key] || "";
+
+/** Score a saved interview. Safe to call again (Re-score / resume after reload). */
+export async function scoreSession(C, id, msgEl, onDone) {
+  let rec;
+  try {
+    rec = await api(`/api/sessions/${id}`);
+    await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring", scoreError: null, ...(rec.endedAt ? {} : { ended: true }) } });
+    const delivery = deliveryMetrics(C, rec.transcript);
+    const runs = [];
+    let lastErr, model = "", provider = "";
+    for (let i = 0; i < Math.max(1, C.scoring.runs); i++) {
+      showBusy(msgEl, `Scoring your interview: pass ${i + 1} of ${C.scoring.runs}. This takes about a minute.`);
+      try { const r = await api(`/api/sessions/${id}/score-run`, { method: "POST", body: { tz: tz() } }); runs.push(r.run); model = r.model; provider = r.provider; }
+      catch (e) { lastErr = e; if (e.code === "too_short" || e.code === "key_invalid" || e.code === "no_key" || String(e.code).startsWith("quota")) break; }
+    }
+    if (!runs.length) throw lastErr || new Error("Scoring failed.");
+    showBusy(msgEl, "Reading your camera snapshots…");
+    let camera;
+    try { camera = await api(`/api/sessions/${id}/camera`, { method: "POST", body: {} }); }
+    catch (e) { camera = { notes: ["Camera tips aren't available this time."], setup: [] }; }
+    const base = runs[0];
+    const arr = (x) => (Array.isArray(x) ? x.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).slice(0, 20) : []);
+    const result = Object.assign(combineRuns(C, rec, runs, rec.transcript), {
+      answers: (Array.isArray(base.answers) ? base.answers : []).slice(0, 40),
+      patterns: arr(base.patterns), struggledFollowups: arr(base.struggledFollowups), topFixes: arr(base.topFixes).slice(0, 3),
+      summary: typeof base.summary === "string" ? base.summary : "", runsUsed: runs.length, model, provider,
+    });
+    await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scored", result, delivery, camera } });
+    showMsg(msgEl, rec.mode === "backup" ? "Report ready. This interview ran in backup voice mode." : "Report ready.", "ok");
+  } catch (e) {
+    try { await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring_failed", scoreError: e.message } }); } catch { /* ignore */ }
+    showMsg(msgEl, `Couldn't score this interview: ${e.message} Your transcript is saved. Press Re-score to try again.`, "err");
+    reportError("scoring", e.code || e.message);
+  }
+  onDone && onDone();
+}
+
+export function reportHTML(C, rec, trend) {
+  const r = rec.result;
+  const date = new Date(rec.startedAt).toLocaleString();
+  const mins = rec.endedAt ? Math.max(1, Math.round((rec.endedAt - rec.startedAt) / 60000)) : rec.length;
+  const sc = (x) => (x == null ? "Not enough evidence" : Number(x).toFixed(1));
+  const level = C.levels[rec.level]?.label || "";
+  const fam = C.roleFamilies[rec.family]?.label || "";
+  let h = `<div class="card"><h2>${esc(rec.company)} · ${esc(roundLabel(C, rec.family, rec.round))}</h2>
+    <div class="hint">${esc(date)} · ${mins} min · ${esc(fam)} · ${esc(level)} · interviewer: ${esc(rec.interviewer)}${rec.mode === "backup" ? " · backup voice mode" : ""}</div>`;
+  if (r) {
+    h += `<div class="verdict-box">
+      <div><div class="hint">Result</div><span class="pill verdict-pill ${verdictClass(r.verdictKey)}">${esc(r.verdict)}</span></div>
+      <div><div class="hint">Score</div><div class="big">${r.total != null ? r.total.toFixed(2) : "-"}<span class="unit"> / 5</span></div></div>
+      <div><div class="hint">Readiness</div><b>${esc(r.level)}</b></div></div>
+      <p><b>Why:</b> ${esc(r.verdictWhy)} ${esc(r.summary)}</p>`;
+    if (r.redFlags && r.redFlags.length) h += `<p><b>Things an interviewer would worry about:</b></p><ul class="tight">${r.redFlags.map((f) => `<li>${f.confirmed ? "" : "(possible) "}${esc(f.flag)}: <span class="quote">"${esc(f.quote)}"</span></li>`).join("")}</ul>`;
+    h += `<p class="disclaimer">Practice feedback from AI (${esc(r.model || "")}, ${r.runsUsed} scoring pass(es) averaged). Every score needs a quote that really appears in your transcript. This is not a hiring decision and is not linked to ${esc(rec.company)}. AI can be wrong, and speech-to-text can mis-hear words.</p></div>`;
+
+    h += `<div class="card"><h2>Skills</h2><div class="table-wrap"><table><thead><tr><th>Skill</th><th>Score</th><th>Evidence</th><th>What a 5 would include</th></tr></thead><tbody>`;
+    for (const s of r.skills) {
+      h += `<tr><td>${esc(s.name)}${r.mustHaves.includes(s.id) ? ' <span class="pill">must-have</span>' : ""}${s.disagreement ? ' <span class="unverified">scoring passes disagreed: ' + esc(s.runs.join(", ")) + "</span>" : ""}</td>
+        <td class="score-chip">${sc(s.score)}</td>
+        <td>${s.evidence.map((q) => `<div class="quote">"${esc(q)}"</div>`).join("") || (s.unverified.length ? '<span class="unverified">Quotes could not be found in the transcript</span>' : "-")}${s.reason ? `<div class="hint">${esc(s.reason)}</div>` : ""}</td>
+        <td>${esc(s.whatA5Needs || "")}</td></tr>`;
+    }
+    h += `</tbody></table></div></div>`;
+    h += `<div class="card"><h2>Answer by answer</h2>`;
+    for (const a of r.answers) {
+      h += `<details><summary>${esc(a.question || "Answer")} · ${a.score == null ? "n/a" : esc(a.score)}</summary><p>${esc(a.verdict || "")}</p>
+        <p><b>A stronger answer:</b></p><ul class="tight">${String(a.strongerOutline || "").split("|").map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
+    }
+    h += `</div>`;
+    h += `<div class="card"><h2>Patterns</h2><ul class="tight">${r.patterns.map((p) => `<li>${esc(p)}</li>`).join("") || "<li>None noted</li>"}</ul></div>`;
+    h += `<div class="card"><h2>Follow-up questions to practise</h2><ul class="tight">${r.struggledFollowups.map((p) => `<li>${esc(p)}</li>`).join("") || "<li>None noted</li>"}</ul></div>`;
+  }
+  if (rec.delivery || rec.camera) {
+    h += `<div class="card"><h2>Voice and camera <span class="hint">· advice only, not scored</span></h2>`;
+    if (rec.delivery) h += `<h3>Voice</h3><ul class="tight">${rec.delivery.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul><p class="hint">${esc(rec.delivery.note)}</p>`;
+    if (rec.camera) h += `<h3>Camera</h3><ul class="tight">${(rec.camera.notes || []).concat(rec.camera.setup || []).map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
+    h += `</div>`;
+  }
+  if (r) h += `<div class="card"><h2>Top 3 things to fix</h2><ol>${r.topFixes.map((f) => `<li>${esc(f)}</li>`).join("")}</ol><p>${esc(trend)}</p></div>`;
+  h += `<div class="card transcript"><h2>Transcript</h2><p class="hint">Made by speech-to-text, so some words may be wrong.</p>${rec.transcript.map((t) => `<p><span class="who">${t.role === "interviewer" ? esc(rec.interviewer) : "You"}:</span> ${esc(t.text)}</p>`).join("") || "<p class='hint'>Empty.</p>"}</div>`;
+  return h;
+}
+
+export function trendText(list, rec) {
+  const prev = list.filter((s) => s.id !== rec.id && s.total != null && s.startedAt < rec.startedAt).slice(0, 5);
+  if (!prev.length || rec.result?.total == null) return "This is your first scored interview, so there's no trend yet.";
+  const avg = prev.reduce((a, s) => a + s.total, 0) / prev.length;
+  const d = rec.result.total - avg;
+  return `This interview: ${rec.result.total.toFixed(2)}. Your previous ${prev.length} averaged ${avg.toFixed(2)} (${d >= 0 ? "+" : ""}${d.toFixed(2)}).`;
+}
+
+export function printReport() {
+  document.querySelectorAll("#report details").forEach((d) => (d.open = true));
+  track("report_downloaded");
+  window.print();
+}

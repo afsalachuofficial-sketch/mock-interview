@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mock Interview</title>
+<meta name="description" content="Practise job interviews with a realistic AI interviewer by voice. Free, bring your own AI key.">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/js/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/"><span class="app-name">Mock Interview</span></a>
+  <nav id="nav" class="hidden">
+    <button id="nav-home" type="button">Home</button>
+    <button id="nav-settings" type="button">Settings</button>
+  </nav>
+</header>
+
+<main id="main">
+  <div id="global-msg" role="status" aria-live="polite"></div>
+  <div id="loading" class="card center"><span class="spinner"></span> Loading…</div>
+
+  <!-- SIGN IN -->
+  <section id="screen-signin" class="hidden">
+    <div class="card hero">
+      <h1>Practise real interviews, out loud</h1>
+      <p>An AI interviewer calls you like a real one: it asks follow-ups, cuts in when you ramble, and gives you a detailed report with what to fix.</p>
+      <ul class="tight">
+        <li>For freshers to senior professionals, in tech, sales, design, operations and more.</li>
+        <li>Upload your resume and paste a job description. The interviewer prepares like a real one.</li>
+        <li>Free to use. You bring your own AI key (Google Gemini has a free tier).</li>
+      </ul>
+      <a class="button primary big-btn" id="btn-signin" href="/api/auth/google/start">Continue with Google</a>
+      <p class="hint">By continuing you agree to the <a href="/terms.html">Terms</a> and the <a href="/privacy.html">Privacy notice</a>. You must be 18 or older.</p>
+      <div id="signin-msg"></div>
+      <div id="browser-msg"></div>
+    </div>
+  </section>
+
+  <!-- ONBOARDING -->
+  <section id="screen-onboard" class="hidden">
+    <ol class="steps" id="onboard-steps">
+      <li data-step="consent">Privacy</li>
+      <li data-step="profile">You</li>
+      <li data-step="key">AI key</li>
+      <li data-step="resume">Resume</li>
+      <li data-step="devices">Mic check</li>
+    </ol>
+
+    <div class="card" data-panel="consent">
+      <h2>Before you start</h2>
+      <p>This is a <b>practice tool</b>. It is not a hiring assessment and is not linked to any company you practise for. Scores are AI estimates and can be wrong.</p>
+      <h3>What happens to your data</h3>
+      <ul class="tight">
+        <li>Your voice goes to the AI provider you choose (Google or OpenAI) during the call.</li>
+        <li>Your resume text, interview transcripts and reports are saved in your account so you can see your progress. You can download or delete them any time.</li>
+        <li>Your API key is stored encrypted on our server and is never shown to anyone, including you, again.</li>
+        <li>On free AI plans, the provider may use what you send to improve its products. Check your provider's terms.</li>
+      </ul>
+      <label class="check"><input type="checkbox" id="c-age"> I am 18 or older.</label>
+      <label class="check"><input type="checkbox" id="c-privacy"> I have read the <a href="/privacy.html" target="_blank" rel="noopener">Privacy notice</a> and agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>.</label>
+      <label class="check"><input type="checkbox" id="c-camera"> <span>Turn on my camera during calls <span class="hint">(optional, off by default). If on, camera pictures go to Google Gemini during the call, and up to 6 small snapshots are kept for 30 days to give you camera tips. You can change this any time.</span></span></label>
+      <div id="consent-msg"></div>
+      <button class="primary" id="btn-consent" type="button">Continue</button>
+    </div>
+
+    <div class="card hidden" data-panel="profile">
+      <h2>What are you preparing for?</h2>
+      <label for="p-family">Field</label>
+      <select id="p-family"></select>
+      <label for="p-level">Experience</label>
+      <select id="p-level"></select>
+      <div id="profile-msg"></div>
+      <button class="primary" id="btn-profile" type="button">Continue</button>
+    </div>
+
+    <div class="card hidden" data-panel="key">
+      <h2>Connect your AI key</h2>
+      <p>The interviewer runs on your own AI account, so this app stays free. Pick one. <b>Google Gemini is free</b> and the easiest start.</p>
+      <div class="key-box" id="onboard-key"></div>
+      <button id="btn-key-next" class="primary hidden" type="button">Continue</button>
+    </div>
+
+    <div class="card hidden" data-panel="resume">
+      <h2>Upload your resume</h2>
+      <p>The interviewer reads it and asks about it, like a real one. PDF only, up to 5 MB. We keep the text, not the file.</p>
+      <div id="onboard-resume"></div>
+      <div class="row-btns">
+        <button id="btn-resume-skip" type="button">Skip for now</button>
+        <button id="btn-resume-next" class="primary" type="button">Continue</button>
+      </div>
+    </div>
+
+    <div class="card hidden" data-panel="devices">
+      <h2>Check your mic and speakers</h2>
+      <div id="onboard-devices"></div>
+      <div class="row-btns">
+        <button id="btn-demo" type="button">Try a 5-minute demo interview</button>
+        <button id="btn-onboard-done" class="primary" type="button">Finish</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOME -->
+  <section id="screen-home" class="hidden">
+    <div id="resume-banner"></div>
+    <div class="card">
+      <h2>Start a practice interview</h2>
+      <p class="hint">Wear earphones during the call, so the interviewer's voice doesn't echo back into your mic.</p>
+      <div class="row-btns">
+        <button class="primary" id="btn-new" type="button">New interview</button>
+        <button id="btn-demo-home" type="button">5-minute demo</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Your interviews</h2>
+      <div id="history-empty" class="hint">No interviews yet.</div>
+      <div class="table-wrap">
+        <table id="history-table" class="hidden">
+          <thead><tr><th>Date</th><th>Company</th><th>Round</th><th>Score</th><th>Result</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="screen-settings" class="hidden">
+    <div class="card">
+      <h2>AI keys</h2>
+      <div id="settings-keys"></div>
+    </div>
+    <div class="card">
+      <h2>Which AI does what</h2>
+      <label for="s-live">Live voice interviewer</label>
+      <select id="s-live"></select>
+      <label for="s-text">Brief, backup voice and scoring</label>
+      <select id="s-text"></select>
+      <p class="hint">Claude can write briefs and score, but it can't hold a live voice call. For the call you need a Gemini or OpenAI key.</p>
+      <div id="providers-msg"></div>
+    </div>
+    <div class="card">
+      <h2>You</h2>
+      <label for="s-family">Field</label><select id="s-family"></select>
+      <label for="s-level">Experience</label><select id="s-level"></select>
+      <label class="check"><input type="checkbox" id="s-camera"> Use my camera during calls (pictures go to Google Gemini; snapshots kept 30 days)</label>
+      <div id="profile-settings-msg"></div>
+    </div>
+    <div class="card">
+      <h2>Resume</h2>
+      <div id="settings-resume"></div>
+    </div>
+    <div class="card">
+      <h2>Mic and speakers</h2>
+      <div id="settings-devices"></div>
+    </div>
+    <div class="card">
+      <h2>Your data</h2>
+      <p class="hint" id="account-line"></p>
+      <div class="row-btns">
+        <a class="button" href="/api/export" id="btn-export">Download my data</a>
+        <button id="btn-signout" type="button">Sign out</button>
+        <button class="danger" id="btn-delete-account" type="button">Delete account and all data</button>
+      </div>
+      <div id="account-msg"></div>
+      <p class="hint">Camera snapshots are deleted after 30 days, interviews after 1 year. <a href="/privacy.html">Privacy notice</a></p>
+    </div>
+  </section>
+
+  <!-- SETUP -->
+  <section id="screen-setup" class="hidden">
+    <div class="card">
+      <h2>1. The job</h2>
+      <div class="row">
+        <div><label for="q-company">Company name</label><input type="text" id="q-company" maxlength="200" autocomplete="off"></div>
+        <div><label for="q-role">Role title</label><input type="text" id="q-role" maxlength="200" autocomplete="off"></div>
+      </div>
+      <label for="q-jd">Job description <span class="hint">· paste the full JD</span></label>
+      <textarea id="q-jd" maxlength="15000"></textarea>
+      <div class="row">
+        <div><label for="q-family">Field</label><select id="q-family"></select></div>
+        <div><label for="q-level">Experience</label><select id="q-level"></select></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>2. Round and length</h2>
+      <label>Round</label>
+      <div class="seg" id="round-seg"></div>
+      <label>Length</label>
+      <div class="seg" id="length-seg"></div>
+    </div>
+    <div class="card">
+      <h2>3. Interview brief</h2>
+      <p class="hint">The AI researches the company and prepares questions from the JD and your resume. Read it and fix anything wrong.</p>
+      <button id="btn-gen-brief" type="button">Prepare the interview</button>
+      <div id="brief-msg"></div>
+      <textarea id="brief" class="hidden" maxlength="20000"></textarea>
+    </div>
+    <div class="card hidden" id="card-precall">
+      <h2>4. Quick check, then start</h2>
+      <div id="precall-devices"></div>
+      <label class="check"><input type="checkbox" id="c-earphones"> I'm wearing earphones (or I'm in a quiet room with low speaker volume)</label>
+      <div id="setup-msg"></div>
+      <button class="primary big-btn" id="btn-start" type="button">Start interview</button>
+      <p class="hint" id="start-note"></p>
+    </div>
+  </section>
+
+  <!-- REPORT -->
+  <section id="screen-report" class="hidden">
+    <div class="card no-print" id="report-actions">
+      <div class="row-btns">
+        <button id="btn-rescore" type="button">Re-score</button>
+        <button id="btn-download" type="button">Download PDF</button>
+        <button id="btn-delete" type="button">Delete</button>
+      </div>
+      <div id="report-msg" role="status" aria-live="polite"></div>
+    </div>
+    <div id="report"></div>
+  </section>
+</main>
+
+<footer class="foot no-print">
+  <p>Practice tool only. Not a hiring assessment. Not affiliated with any company you practise for.</p>
+  <p><a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a> · <a class="support-email" href="#">Contact</a></p>
+</footer>
+
+<!-- CALL -->
+<div id="call" class="hidden" role="dialog" aria-label="Interview call">
+  <div class="top">
+    <div><span class="dot" id="status-dot"></span><span id="status-text">Connecting…</span></div>
+    <div id="call-title"></div>
+    <div id="timer">00:00</div>
+  </div>
+  <div class="stage">
+    <div class="tile">
+      <div class="avatar" id="ai-avatar">AI</div>
+      <div class="name" id="ai-name">Interviewer</div>
+    </div>
+    <div class="tile" id="self-tile">
+      <video id="self-video" autoplay muted playsinline></video>
+      <div class="cam-off hidden" id="cam-off">Camera off</div>
+      <div class="name">You</div>
+    </div>
+  </div>
+  <div id="captions" class="hidden"></div>
+  <div class="bar">
+    <button id="btn-captions" type="button">Show captions</button>
+    <button id="btn-mute" type="button">Mute mic</button>
+    <button class="danger" id="btn-end" type="button">End interview</button>
+  </div>
+  <audio id="remote-audio" autoplay></audio>
+</div>
+</body>
+</html>

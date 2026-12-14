@@ -1,0 +1,18 @@
+{
+  "name": "mock-interview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 migrations apply mock-interview --local",
+    "db:init:remote": "wrangler d1 migrations apply mock-interview --remote",
+    "vendor": "node scripts/vendor-pdfjs.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "6.5.438",
+    "wrangler": "^4.40.0"
+  }
+}
