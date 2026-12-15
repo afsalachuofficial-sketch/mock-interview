@@ -1,17 +1,32 @@
 /* Report rendering and scoring flow. */
 import { api, tz, track, reportError } from "./api.js";
-import { esc, showBusy, showMsg } from "./ui.js";
+import { esc, sleep, showBusy, showMsg } from "./ui.js";
 import { combineRuns, deliveryMetrics, roundLabel } from "./scoring.js";
 
 const VCLASS = { strongyes: "v-strongyes", yes: "v-yes", no: "v-no", strongno: "v-strongno" };
 export const verdictClass = (key) => VCLASS[key] || "";
 
-/** Score a saved interview. Safe to call again (Re-score / resume after reload). */
+const SCORING = new Set();
+const LOCKED_BUTTONS = ["btn-rescore", "btn-reinterview", "btn-download", "btn-delete"];
+const lockButtons = (on) => LOCKED_BUTTONS.forEach((b) => { const el = document.getElementById(b); if (el) el.disabled = on; });
+
+/** Score a saved interview. Safe to call again (Re-score / resume after reload). Ignores a second call while one runs. */
 export async function scoreSession(C, id, msgEl, onDone) {
+  if (SCORING.has(id)) return;
+  SCORING.add(id);
+  lockButtons(true);
   let rec;
   try {
     rec = await api(`/api/sessions/${id}`);
-    await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring", scoreError: null, ...(rec.endedAt ? {} : { ended: true }) } });
+    // After a page reload the earlier scoring may still hold the claim for up to 90 s. Wait for it instead of failing.
+    for (let tries = 0; ; tries++) {
+      try { await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring", scoreError: null, ...(rec.endedAt ? {} : { ended: true }) } }); break; }
+      catch (e) {
+        if (e.code !== "already_scoring" || tries >= 20) throw e;
+        showBusy(msgEl, "This interview is already being scored. Checking again in a few seconds…");
+        await sleep(5000);
+      }
+    }
     const delivery = deliveryMetrics(C, rec.transcript);
     // All scoring passes and the camera notes run at the same time: total wait is about one pass.
     const n = Math.max(1, C.scoring.runs), t0 = Date.now();
@@ -40,9 +55,13 @@ export async function scoreSession(C, id, msgEl, onDone) {
     await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scored", result, delivery, camera } });
     showMsg(msgEl, rec.mode === "backup" ? "Report ready. This interview ran in backup voice mode." : "Report ready.", "ok");
   } catch (e) {
-    try { await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring_failed", scoreError: e.message } }); } catch { /* ignore */ }
+    // If another scoring still holds the claim, leave its status alone.
+    if (e.code !== "already_scoring") { try { await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring_failed", scoreError: e.message } }); } catch { /* ignore */ } }
     showMsg(msgEl, `Couldn't score this interview: ${e.message} Your transcript is saved. Press Re-score to try again.`, "err");
     reportError("scoring", e.code || e.message);
+  } finally {
+    SCORING.delete(id);
+    lockButtons(false);
   }
   onDone && onDone();
 }

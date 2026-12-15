@@ -390,9 +390,16 @@ route("GET", "/api/sessions/:id", async ({ env, uid, params }) => {
 });
 
 const STATUSES = ["in_call", "scoring", "scored", "scoring_failed"];
+const SCORING_LOCK_MS = 90000; // a scoring claim holds this long; after that a stuck one can be retried
 route("PATCH", "/api/sessions/:id", async ({ env, uid, params, request }) => {
   const s = await getSession(env, uid, params.id);
   const b = await body(request);
+  // Only one scoring at a time per interview. The claim is one atomic statement, so two fast clicks (or two tabs) cannot both win.
+  if (b.status === "scoring") {
+    const claim = await env.DB.prepare("UPDATE sessions SET status = 'scoring', updated_at = ?1 WHERE id = ?2 AND user_id = ?3 AND NOT (status = 'scoring' AND updated_at > ?4)")
+      .bind(now(), params.id, uid, now() - SCORING_LOCK_MS).run();
+    if (!claim.meta.changes) throw new FriendlyError("already_scoring", "This interview is already being scored. Please wait.", 409);
+  }
   const sets = [], vals = [];
   const put = (col, v) => { sets.push(`${col} = ?`); vals.push(v); };
   if (Array.isArray(b.transcript)) {
@@ -492,6 +499,8 @@ route("POST", "/api/sessions/:id/turn", async ({ env, uid, params, request, cfg 
 /* One scoring run. The browser averages runs and verifies quotes. */
 route("POST", "/api/sessions/:id/score-run", async ({ env, uid, params, request, cfg }) => {
   const s = await getSession(env, uid, params.id);
+  // Scoring passes only run for a claimed scoring (see PATCH). Blocks stray repeat requests.
+  if (s.status !== "scoring" || now() - s.updated_at > 150000) throw new FriendlyError("not_scoring", "Scoring isn't running for this interview. Press Re-score.", 409);
   const b = await body(request);
   await rateLimit(env, uid, "ai", cfg.limits.aiCallsPerHour, 3600);
   const transcript = JSON.parse(s.transcript_json || "[]");

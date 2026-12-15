@@ -245,7 +245,7 @@ export class CallSession {
     if (this.ended) return;
     this.ended = true; this.log("end: " + why);
     this.close();
-    const body = { ...this.payload(), ended: true, status: "scoring" };
+    const body = { ...this.payload(), ended: true }; // scoreSession() claims "scoring" right after
     for (let i = 0; i < 3; i++) {
       try { await api(`/api/sessions/${this.id}`, { method: "PATCH", body }); break; }
       catch (e) { if (i === 2) reportError("final_save", e.message); await sleep(1500); }
