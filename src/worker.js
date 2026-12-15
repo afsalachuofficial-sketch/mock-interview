@@ -93,6 +93,9 @@ async function countVisit(request, url, env) {
     if (url.pathname.startsWith("/admin")) return;
     const ua = request.headers.get("User-Agent") || "";
     if (!ua || BOT_UA.test(ua)) return;
+    // Headers are easy to fake, so cap counted visits per IP. Stops a script from filling the free database quota.
+    const ip = request.headers.get("CF-Connecting-IP") || "";
+    if (env.VISIT_LIMITER && !(await env.VISIT_LIMITER.limit({ key: ip || "none" })).success) return;
     const day = istDay(now());
     const data = new TextEncoder().encode(`${env.SESSION_SECRET}|${day}|${request.headers.get("CF-Connecting-IP") || ""}|${ua}`);
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
@@ -152,7 +155,9 @@ route("GET", "/api/auth/google/callback", async ({ env, url, request, secure }) 
       redirect_uri: url.origin + "/api/auth/google/callback", grant_type: "authorization_code", code_verifier: verifier }),
   });
   if (!r.ok) return new Response(null, { status: 302, headers: back("failed") });
-  const g = await verifyGoogleIdToken(env, (await r.json()).id_token);
+  let g;
+  try { g = await verifyGoogleIdToken(env, (await r.json()).id_token); }
+  catch { return new Response(null, { status: 302, headers: back("failed") }); }
   const existing = await getUser(env, g.sub);
   if (existing) await env.DB.prepare("UPDATE users SET email = ?, name = ?, last_seen_at = ? WHERE id = ?").bind(g.email, g.name, now(), g.sub).run();
   else {
@@ -622,7 +627,7 @@ export default {
           if (!row || row.session_epoch !== sess.epoch) return fail("signed_out", "Please sign in again.", 401);
           uid = sess.uid;
           // Overall write budget per user, protects the database quota.
-          if (request.method !== "GET") await rateLimit(env, uid, "writes", 3000, 3600);
+          if (request.method !== "GET") await rateLimit(env, uid, "writes", 1000, 3600);
         }
         return await r.handler({ env, ctx, request, url, params: m.groups || {}, cfg, uid, secure });
       }

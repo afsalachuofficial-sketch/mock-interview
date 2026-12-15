@@ -21,6 +21,8 @@
     }
   ],
   // Daily clean-up of old snapshots and expired sessions (retention policy).
+  // Caps counted page visits per IP (visit counter cannot be used to burn the free database quota).
+  "ratelimits": [{ "name": "VISIT_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
   "triggers": { "crons": ["30 21 * * *"] },
   "vars": {
     // Public OAuth client id from Google Cloud Console (not a secret).

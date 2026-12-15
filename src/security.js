@@ -45,17 +45,21 @@ export function clearSessionCookie(secure) {
   return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`;
 }
 export async function readSession(env, request) {
-  const cookie = request.headers.get("Cookie") || "";
-  const m = cookie.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  if (!m) return null;
-  const [payload, sig] = m[1].split(".");
-  if (!payload || !sig) return null;
-  const ok = await crypto.subtle.verify("HMAC", await hmacKey(env), unb64url(sig), enc.encode(payload));
-  if (!ok) return null;
   try {
+    const cookie = request.headers.get("Cookie") || "";
+    const m = cookie.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
+    if (!m) return null;
+    const [payload, sig] = m[1].split(".");
+    if (!payload || !sig) return null;
+    const ok = await crypto.subtle.verify("HMAC", await hmacKey(env), unb64url(sig), enc.encode(payload));
+    if (!ok) return null;
     const { u, e, p } = JSON.parse(dec.decode(unb64url(payload)));
     return e > Date.now() ? { uid: u, epoch: p || 0 } : null;
-  } catch { return null; }
+  } catch (err) {
+    // A garbled cookie is just "not signed in". A missing server secret must still surface.
+    if (/misconfigured/.test(String(err && err.message))) throw err;
+    return null;
+  }
 }
 
 /* ---------- Google ID token (Sign in with Google) ---------- */
