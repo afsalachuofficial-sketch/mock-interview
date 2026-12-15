@@ -52,6 +52,7 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 
 ## Key decisions
 
+- Scoring runs in the browser but is held in a module-level map in report.js, so it survives in-app navigation; a notifier shows a toast when it ends. Closing the tab still stops it (Home then offers Score again).
 - Bring your own key. Gemini and OpenAI give live voice; Claude has no realtime voice API, so Claude-only users run calls in backup voice mode (browser speech + text model).
 - Users' API keys are encrypted with AES-GCM in D1 and never sent to the browser. The browser only gets short-lived live tokens (Gemini ephemeral token, OpenAI client secret).
 - Google sign-in uses the OAuth code flow with PKCE and a signed HttpOnly cookie. State-changing requests need a same-origin `Origin` and `X-Requested-With: mi`.

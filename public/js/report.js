@@ -6,14 +6,30 @@ import { combineRuns, deliveryMetrics, roundLabel } from "./scoring.js";
 const VCLASS = { strongyes: "v-strongyes", yes: "v-yes", no: "v-no", strongno: "v-strongno" };
 export const verdictClass = (key) => VCLASS[key] || "";
 
-const SCORING = new Set();
+const SCORING = new Map(); // interview id -> running scoring promise. Lives as long as the page, so it survives in-app navigation.
+let notifier = null;
+/** App registers one function that is told when any scoring ends: fn({ id, ok, company, error }). */
+export const setScoringNotifier = (fn) => { notifier = fn; };
+export const isScoring = (id) => SCORING.has(id);
 const LOCKED_BUTTONS = ["btn-rescore", "btn-reinterview", "btn-download", "btn-delete"];
 const lockButtons = (on) => LOCKED_BUTTONS.forEach((b) => { const el = document.getElementById(b); if (el) el.disabled = on; });
 
-/** Score a saved interview. Safe to call again (Re-score / resume after reload). Ignores a second call while one runs. */
-export async function scoreSession(C, id, msgEl, onDone) {
-  if (SCORING.has(id)) return;
-  SCORING.add(id);
+/** Score a saved interview. Safe to call again (Re-score / resume after reload).
+    A second call while one runs shows the progress banner and waits for the same run. Resolves to { ok, company, error }. */
+export async function scoreSession(C, id, msgEl) {
+  const running = SCORING.get(id);
+  if (running) {
+    const tick = showScoring(msgEl);
+    try { return await running; } finally { clearInterval(tick); }
+  }
+  const p = runScoring(C, id, msgEl).finally(() => SCORING.delete(id));
+  SCORING.set(id, p);
+  const res = await p;
+  if (notifier) notifier({ id, ...res });
+  return res;
+}
+
+async function runScoring(C, id, msgEl) {
   lockButtons(true);
   let rec;
   try {
@@ -52,17 +68,15 @@ export async function scoreSession(C, id, msgEl, onDone) {
       summary: typeof base.summary === "string" ? base.summary : "", runsUsed: runs.length, model, provider,
     });
     await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scored", result, delivery, camera } });
-    showMsg(msgEl, rec.mode === "backup" ? "Report ready. This interview ran in backup voice mode." : "Report ready.", "ok");
+    return { ok: true, company: rec.company, message: rec.mode === "backup" ? "Report ready. This interview ran in backup voice mode." : "Report ready." };
   } catch (e) {
     // If another scoring still holds the claim, leave its status alone.
     if (e.code !== "already_scoring") { try { await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring_failed", scoreError: e.message } }); } catch { /* ignore */ } }
-    showMsg(msgEl, `Couldn't score this interview: ${e.message} Your transcript is saved. Press Re-score to try again.`, "err");
     reportError("scoring", e.code || e.message);
+    return { ok: false, company: rec?.company || "", error: e.message, message: `Couldn't score this interview: ${e.message} Your transcript is saved. Press Re-score to try again.` };
   } finally {
-    SCORING.delete(id);
     lockButtons(false);
   }
-  onDone && onDone();
 }
 
 export function reportHTML(C, rec, trend) {

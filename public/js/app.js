@@ -4,7 +4,7 @@ import { $, esc, showMsg, showBusy, fillSelect } from "./ui.js";
 import { DeviceCheck, browserProblems, isIOS, savedDevices } from "./devices.js";
 import { pdfToText } from "./pdf.js";
 import { CallSession } from "./call.js";
-import { scoreSession, reportHTML, trendText, printReport, verdictClass } from "./report.js";
+import { scoreSession, setScoringNotifier, isScoring, reportHTML, trendText, printReport, verdictClass } from "./report.js";
 import { roundLabel } from "./scoring.js";
 
 let C = null;      // public config from the server
@@ -283,9 +283,18 @@ async function renderHome() {
     row.onclick = () => openReport(s.id);
     list.appendChild(row);
   }
-  const stuck = HISTORY.find((s) => s.status === "in_call" || s.status === "scoring");
-  $("resume-banner").innerHTML = stuck ? `<div class="msg info">Your interview with ${esc(stuck.company)} wasn't finished or scored. <button type="button" id="btn-finish-stuck">Score what was saved</button></div>` : "";
-  if (stuck) $("btn-finish-stuck").onclick = () => openReport(stuck.id, true);
+  // Scoring keeps running while the user browses; say so instead of calling it unfinished.
+  const live = HISTORY.find((s) => isScoring(s.id));
+  const stuck = HISTORY.find((s) => !isScoring(s.id) && (s.status === "in_call" || s.status === "scoring"));
+  const b = $("resume-banner");
+  if (live) {
+    b.innerHTML = `<div class="msg info busy"><span class="spinner"></span>${live.total != null ? "Re-scoring" : "Scoring"} your interview with ${esc(live.company)}. You can keep browsing, we'll tell you when the report is ready.${live.total != null ? " Your earlier score stays until then." : ""} <button type="button" id="btn-finish-stuck">View progress</button></div>`;
+    $("btn-finish-stuck").onclick = () => openReport(live.id);
+  } else if (stuck) {
+    const had = stuck.total != null;
+    b.innerHTML = `<div class="msg info">${had ? `Re-scoring your interview with ${esc(stuck.company)} didn't finish. Your earlier score is kept.` : `Your interview with ${esc(stuck.company)} wasn't finished or scored.`} <button type="button" id="btn-finish-stuck">${had ? "Score again" : "Score what was saved"}</button></div>`;
+    $("btn-finish-stuck").onclick = () => openReport(stuck.id, true);
+  } else b.innerHTML = "";
   if (!ME.keys.length) showMsg($("global-msg"), "Add an API key in Settings to start practising.", "info");
 }
 
@@ -297,7 +306,7 @@ function renderStats() {
   const bars = scored.slice(0, 6).reverse().map((s, i) => { const h = Math.max(2, (Number(s.total) / 5) * 36); return `<rect x="${i * 17}" y="${36 - h}" width="13" height="${h}" rx="1.5"/>`; }).join("");
   $("stats").innerHTML = `<div class="stat">Interviews<strong>${HISTORY.length}</strong></div>
     <div class="stat">Average score<strong>${avg}<small> / 5</small></strong></div>
-    <div class="stat">Recent scores<svg class="spark" viewBox="0 0 99 36" preserveAspectRatio="none" role="img" aria-label="Your last ${Math.min(6, scored.length)} scores">${bars}</svg></div>`;
+    <div class="stat">Recent scores${scored.length < 2 ? '<small class="spark-note">Score 2 interviews to see your trend</small>' : `<svg class="spark" viewBox="0 0 99 36" preserveAspectRatio="none" role="img" aria-label="Your last ${Math.min(6, scored.length)} scores">${bars}</svg>`}</div>`;
 }
 
 /* =====================================================================
@@ -476,20 +485,46 @@ async function runCall(info) {
 /* =====================================================================
    Report
    ===================================================================== */
+let REPORT_TOKEN = 0; // a newer openReport call makes an older, still-waiting one stop touching the screen
 async function openReport(id, scoreNow) {
+  const my = ++REPORT_TOKEN;
+  const stale = () => my !== REPORT_TOKEN;
   go("report");
   $("report").innerHTML = "";
   showBusy($("report-msg"), "Loading…");
   try {
-    CURRENT = await api(`/api/sessions/${id}`);
-    if (scoreNow || CURRENT.status === "scoring") {
-      await scoreSession(C, id, $("report-msg"));
+    const rec = await api(`/api/sessions/${id}`);
+    if (stale()) return;
+    CURRENT = rec;
+    let done = null;
+    if (scoreNow || CURRENT.status === "scoring" || isScoring(id)) {
+      done = await scoreSession(C, id, $("report-msg"));
+      if (stale()) return;
       CURRENT = await api(`/api/sessions/${id}`);
-    } else showMsg($("report-msg"), CURRENT.status === "scoring_failed" ? "This interview wasn't scored: " + (CURRENT.scoreError || "") + " Press Re-score." : "", "err");
+      if (stale()) return;
+    }
+    if (done) showMsg($("report-msg"), done.message, done.ok ? "ok" : "err");
+    else showMsg($("report-msg"), CURRENT.status === "scoring_failed" ? "This interview wasn't scored: " + (CURRENT.scoreError || "") + " Press Re-score." : "", "err");
     if (!HISTORY.length) { try { HISTORY = await api("/api/sessions"); } catch { /* ignore */ } }
+    if (stale()) return;
     $("report").innerHTML = reportHTML(C, CURRENT, trendText(HISTORY, CURRENT));
-  } catch (e) { showMsg($("report-msg"), e.message, "err"); }
+  } catch (e) { if (!stale()) showMsg($("report-msg"), e.message, "err"); }
 }
+
+// Told whenever a scoring run ends. If the user is already looking at that report, openReport shows it. Otherwise tell them here.
+const BASE_TITLE = document.title;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) document.title = BASE_TITLE; });
+setScoringNotifier(({ id, ok, company }) => {
+  if (!ME) return;
+  const onReport = !$("screen-report").classList.contains("hidden") && REPORT_TOKEN && CURRENT && CURRENT.id === id;
+  if (!$("screen-home").classList.contains("hidden")) renderHome();
+  if (onReport) return;
+  if (document.hidden) document.title = (ok ? "Report ready" : "Scoring failed") + " - " + BASE_TITLE;
+  const t = $("score-toast");
+  t.innerHTML = `<div class="msg ${ok ? "ok" : "err"} toast sticky">${ok ? `Your report for ${esc(company)} is ready.` : `Scoring ${esc(company)} didn't finish.`} <button type="button" id="toast-open">${ok ? "View report" : "Open"}</button> <button type="button" id="toast-close" aria-label="Dismiss">Dismiss</button></div>`;
+  $("toast-open").onclick = () => { t.innerHTML = ""; openReport(id); };
+  $("toast-close").onclick = () => { t.innerHTML = ""; };
+});
 $("btn-rescore").onclick = async () => { if (!CURRENT) return; track("rescored"); await openReport(CURRENT.id, true); };
 $("btn-download").onclick = () => printReport();
 $("btn-reinterview").onclick = () => { if (!CURRENT) return; track("reinterview"); PREFILL = CURRENT; go("setup"); };
