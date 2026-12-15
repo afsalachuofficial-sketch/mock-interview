@@ -58,7 +58,7 @@ export const DEFAULT_CONFIG = {
     silenceToEndTurnMs: 900,
     voiceLevel: 0.015,
     answerGapSeconds: 6,
-    autosaveEverySeconds: 5,
+    autosaveEverySeconds: 30,
   },
 
   /* ---------- Data retention (days) ---------- */
