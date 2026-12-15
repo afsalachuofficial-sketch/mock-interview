@@ -78,3 +78,9 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 - Never commit real values in `wrangler.jsonc` vars or `database_id`, and never commit `.dev.vars` or `.env`.
 - Keep changes small and in the existing plain-JS style; no frameworks or bundlers.
 - Work only inside this repo. Don't read or modify files outside it.
+
+## Security notes (15 Dec audit)
+- A garbled session cookie must read as signed out (401), never a 500: a 500 writes to the `errors` table, so it would let anyone burn the free D1 write quota. Covered by `test/security.test.mjs`.
+- Counted page visits are capped per IP by the `VISIT_LIMITER` rate-limit binding (wrangler.jsonc `ratelimits`). The code skips the cap if the binding is missing.
+- Per-user write budget is 1000 per hour (normal use is a few hundred).
+- Known, accepted: an old cookie from before an account deletion works again if the same Google account signs up again (same user id, epoch 0). Free-tier D1 can still be exhausted by many real Google accounts; watch the D1 dashboard.
