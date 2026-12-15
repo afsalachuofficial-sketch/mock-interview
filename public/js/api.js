@@ -3,8 +3,9 @@ export class ApiError extends Error {
   constructor(code, message, status) { super(message); this.code = code; this.status = status; }
 }
 
-export async function api(path, { method = "GET", body, timeout = 150000 } = {}) {
+export async function api(path, { method = "GET", body, timeout = 150000, signal } = {}) {
   const ctrl = new AbortController();
+  if (signal) { if (signal.aborted) ctrl.abort(); else signal.addEventListener("abort", () => ctrl.abort(), { once: true }); }
   const t = setTimeout(() => ctrl.abort(), timeout);
   let r;
   try {

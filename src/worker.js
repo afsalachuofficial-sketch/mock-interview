@@ -418,7 +418,7 @@ route("PATCH", "/api/sessions/:id", async ({ env, uid, params, request }) => {
   if (b.scoreError !== undefined) put("score_error", b.scoreError ? str(b.scoreError, 500) : null);
   put("updated_at", now());
   await env.DB.prepare(`UPDATE sessions SET ${sets.join(", ")} WHERE id = ? AND user_id = ?`).bind(...vals, params.id, uid).run();
-  if (b.status === "scored") await logEvent(env, uid, "scored");
+  if (b.status === "scored" && b.result !== undefined) await logEvent(env, uid, "scored");
   if (b.ended === true) await logEvent(env, uid, "call_completed");
   return json({ ok: true });
 });

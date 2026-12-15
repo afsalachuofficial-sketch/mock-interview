@@ -6,11 +6,14 @@ import { combineRuns, deliveryMetrics, roundLabel } from "./scoring.js";
 const VCLASS = { strongyes: "v-strongyes", yes: "v-yes", no: "v-no", strongno: "v-strongno" };
 export const verdictClass = (key) => VCLASS[key] || "";
 
+const CTRL = new Map(); // interview id -> AbortController for the running scoring
 const SCORING = new Map(); // interview id -> running scoring promise. Lives as long as the page, so it survives in-app navigation.
 let notifier = null;
 /** App registers one function that is told when any scoring ends: fn({ id, ok, company, error }). */
 export const setScoringNotifier = (fn) => { notifier = fn; };
 export const isScoring = (id) => SCORING.has(id);
+/** Stop a running scoring: aborts the AI requests; runScoring then frees the server claim and keeps any earlier score. */
+export const cancelScoring = (id) => { CTRL.get(id)?.abort(); };
 const LOCKED_BUTTONS = ["btn-rescore", "btn-reinterview", "btn-download", "btn-delete"];
 const lockButtons = (on) => LOCKED_BUTTONS.forEach((b) => { const el = document.getElementById(b); if (el) el.disabled = on; });
 
@@ -19,7 +22,7 @@ const lockButtons = (on) => LOCKED_BUTTONS.forEach((b) => { const el = document.
 export async function scoreSession(C, id, msgEl) {
   const running = SCORING.get(id);
   if (running) {
-    const tick = showScoring(msgEl);
+    const tick = showScoring(msgEl, () => cancelScoring(id));
     try { return await running; } finally { clearInterval(tick); }
   }
   const p = runScoring(C, id, msgEl).finally(() => SCORING.delete(id));
@@ -31,14 +34,17 @@ export async function scoreSession(C, id, msgEl) {
 
 async function runScoring(C, id, msgEl) {
   lockButtons(true);
-  let rec;
+  const ctrl = new AbortController();
+  const signal = ctrl.signal;
+  CTRL.set(id, ctrl);
+  let rec, claimed = false;
   try {
     rec = await api(`/api/sessions/${id}`);
     // After a page reload the earlier scoring may still hold the claim for up to 90 s. Wait for it instead of failing.
     for (let tries = 0; ; tries++) {
-      try { await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring", scoreError: null, ...(rec.endedAt ? {} : { ended: true }) } }); break; }
+      try { await api(`/api/sessions/${id}`, { method: "PATCH", signal, body: { status: "scoring", scoreError: null, ...(rec.endedAt ? {} : { ended: true }) } }); claimed = true; break; }
       catch (e) {
-        if (e.code !== "already_scoring" || tries >= 20) throw e;
+        if (signal.aborted || e.code !== "already_scoring" || tries >= 20) throw e;
         showBusy(msgEl, "This interview is already being scored. Checking again in a few seconds…");
         await sleep(5000);
       }
@@ -46,10 +52,11 @@ async function runScoring(C, id, msgEl) {
     const delivery = deliveryMetrics(C, rec.transcript);
     // All scoring passes and the camera notes run at the same time: total wait is about one pass.
     const n = Math.max(1, C.scoring.runs);
-    const tick = showScoring(msgEl);
-    const passes = Array.from({ length: n }, () => api(`/api/sessions/${id}/score-run`, { method: "POST", body: { tz: tz() } }));
+    if (signal.aborted) throw new Error("stopped");
+    const tick = showScoring(msgEl, () => cancelScoring(id));
+    const passes = Array.from({ length: n }, () => api(`/api/sessions/${id}/score-run`, { method: "POST", signal, body: { tz: tz() } }));
     // Voice-only interviews have no camera, so no camera notes.
-    const camP = rec.callType === "voice" ? Promise.resolve(null) : api(`/api/sessions/${id}/camera`, { method: "POST", body: {} }).catch(() => ({ notes: ["Camera tips aren't available this time."], setup: [] }));
+    const camP = rec.callType === "voice" ? Promise.resolve(null) : api(`/api/sessions/${id}/camera`, { method: "POST", signal, body: {} }).catch(() => ({ notes: ["Camera tips aren't available this time."], setup: [] }));
     const settled = await Promise.allSettled(passes);
     const runs = [];
     let lastErr, model = "", provider = "";
@@ -59,6 +66,7 @@ async function runScoring(C, id, msgEl) {
     }
     const camera = await camP;
     clearInterval(tick);
+    if (signal.aborted) throw new Error("stopped");
     if (!runs.length) throw lastErr || new Error("Scoring failed.");
     const base = runs[0];
     const arr = (x) => (Array.isArray(x) ? x.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).slice(0, 20) : []);
@@ -70,11 +78,17 @@ async function runScoring(C, id, msgEl) {
     await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scored", result, delivery, camera } });
     return { ok: true, company: rec.company, message: rec.mode === "backup" ? "Report ready. This interview ran in backup voice mode." : "Report ready." };
   } catch (e) {
+    if (signal.aborted) {
+      // Stopped by the candidate. Free the server claim (only if we hold it) so Re-score works at once; an earlier score stays.
+      if (claimed) { try { await api(`/api/sessions/${id}`, { method: "PATCH", body: rec?.result ? { status: "scored", scoreError: null } : { status: "scoring_failed", scoreError: "Scoring was stopped." } }); } catch { /* the claim expires on its own after 90 s */ } }
+      return { ok: false, cancelled: true, company: rec?.company || "", message: rec?.result ? "Scoring stopped. Your earlier score is kept." : "Scoring stopped. Your transcript is saved. Press Re-score when you're ready." };
+    }
     // If another scoring still holds the claim, leave its status alone.
     if (e.code !== "already_scoring") { try { await api(`/api/sessions/${id}`, { method: "PATCH", body: { status: "scoring_failed", scoreError: e.message } }); } catch { /* ignore */ } }
     reportError("scoring", e.code || e.message);
     return { ok: false, company: rec?.company || "", error: e.message, message: `Couldn't score this interview: ${e.message} Your transcript is saved. Press Re-score to try again.` };
   } finally {
+    CTRL.delete(id);
     lockButtons(false);
   }
 }
