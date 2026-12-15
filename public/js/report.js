@@ -1,6 +1,6 @@
 /* Report rendering and scoring flow. */
 import { api, tz, track, reportError } from "./api.js";
-import { esc, sleep, showBusy, showMsg } from "./ui.js";
+import { esc, sleep, showBusy, showMsg, showScoring } from "./ui.js";
 import { combineRuns, deliveryMetrics, roundLabel } from "./scoring.js";
 
 const VCLASS = { strongyes: "v-strongyes", yes: "v-yes", no: "v-no", strongno: "v-strongno" };
@@ -29,9 +29,8 @@ export async function scoreSession(C, id, msgEl, onDone) {
     }
     const delivery = deliveryMetrics(C, rec.transcript);
     // All scoring passes and the camera notes run at the same time: total wait is about one pass.
-    const n = Math.max(1, C.scoring.runs), t0 = Date.now();
-    const tick = setInterval(() => showBusy(msgEl, `Scoring your interview… ${Math.round((Date.now() - t0) / 1000)} s (usually 20 to 40 s)`), 1000);
-    showBusy(msgEl, "Scoring your interview…");
+    const n = Math.max(1, C.scoring.runs);
+    const tick = showScoring(msgEl);
     const passes = Array.from({ length: n }, () => api(`/api/sessions/${id}/score-run`, { method: "POST", body: { tz: tz() } }));
     // Voice-only interviews have no camera, so no camera notes.
     const camP = rec.callType === "voice" ? Promise.resolve(null) : api(`/api/sessions/${id}/camera`, { method: "POST", body: {} }).catch(() => ({ notes: ["Camera tips aren't available this time."], setup: [] }));

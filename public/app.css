@@ -87,6 +87,19 @@ button:disabled { opacity: .5; cursor: default; }
 .msg.ok::before { content: "\2713"; font-weight: 800; margin-right: 8px; }
 .msg.busy { position: relative; overflow: hidden; }
 .msg.busy::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .7) 50%, transparent 70%); transform: translateX(-100%); animation: shimmer 1.6s infinite; }
+.msg.scoring { animation: none; padding: 16px 18px; }
+.sc-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; font: 700 16px var(--h); }
+.sc-time { font: 600 14px var(--h); color: var(--muted); }
+.sc-bar { height: 10px; border-radius: 6px; background: rgba(29, 42, 12, .12); overflow: hidden; margin-top: 10px; }
+.sc-bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 6px; transition: width .8s var(--ease); }
+.sc-steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.sc-steps li { display: flex; align-items: center; gap: 10px; font: 600 15px var(--h); color: var(--muted); transition: color .3s; }
+.sc-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(29, 42, 12, .25); display: grid; place-items: center; font-size: 13px; flex: none; transition: background .3s, border-color .3s; }
+.sc-steps li.done, .sc-steps li.now { color: var(--ink); }
+.sc-steps li.done .sc-dot { background: var(--ink); border-color: var(--ink); color: var(--yel); }
+.sc-steps li.done .sc-dot::before { content: "\2713"; }
+.sc-steps li.now .sc-dot { border-color: var(--ink); border-top-color: transparent; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sc-steps li.now .sc-dot { animation: none; border-top-color: var(--ink); } .sc-bar i { transition: none; } }
 .msg.toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; margin: 0; translate: -50% 0; box-shadow: 4px 4px 0 var(--ink); border-color: var(--ink); white-space: nowrap; animation: rise .35s var(--ease), bye .4s 2.6s forwards; }
 .notice { background: #fff4ae; border: 1.5px solid #e6d35a; padding: 10px 14px; border-radius: 10px; }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(29, 42, 12, .2); border-top-color: var(--ink); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
