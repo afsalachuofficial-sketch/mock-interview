@@ -24,6 +24,7 @@ One Cloudflare Worker serves everything (free plan is enough).
 | `src/prompts.js` | Brief, interviewer and scoring prompts. |
 | `src/config.js` | Models, role families, levels, rounds, scoring, limits. Any top-level key can be overridden at runtime with a row in the D1 `config` table. |
 | `src/security.js` | AES-GCM key encryption, session cookie signing, ids. |
+| `public/admin.html`, `public/js/admin.js` | Owner-only stats page (30-day visitors, sign-ups, interviews). Data from `GET /api/admin/stats`, which answers 404 unless the signed-in email equals the `ADMIN_EMAIL` secret (`npx wrangler secret put ADMIN_EMAIL`). Visits are counted in `countVisit` (worker.js) into the `visits` table: cookieless, daily salted hash, no IP stored. |
 | `migrations/` | D1 schema. |
 | `test/` | `node --test` unit tests. |
 
@@ -44,7 +45,7 @@ For local testing without Google, add `DEV_LOGIN=1` to `.dev.vars` and open `/ap
 ```bash
 npm test
 npx wrangler deploy
-npx wrangler secret list            # expect GOOGLE_CLIENT_SECRET, KEY_ENCRYPTION_SECRET, SESSION_SECRET
+npx wrangler secret list            # expect ADMIN_EMAIL, GOOGLE_CLIENT_SECRET, KEY_ENCRYPTION_SECRET, SESSION_SECRET
 npx wrangler d1 migrations apply mock-interview --remote   # after adding a migration
 ```
 

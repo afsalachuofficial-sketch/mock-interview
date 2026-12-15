@@ -50,6 +50,7 @@ Unit tests: `npm test`.
    npx wrangler secret put KEY_ENCRYPTION_SECRET   # 32+ random characters. Changing it makes saved keys unreadable.
    npx wrangler secret put SESSION_SECRET          # 32+ random characters. Changing it signs everyone out.
    npx wrangler secret put GOOGLE_CLIENT_SECRET
+   npx wrangler secret put ADMIN_EMAIL             # optional: the Google email allowed to open /admin.html (stats)
    ```
    Generate random values with `openssl rand -hex 32`.
 4. **Your details.** Set `APP_NAME`, `SUPPORT_EMAIL` and `GRIEVANCE_OFFICER` in `wrangler.jsonc`. Read and adapt `public/privacy.html` and `public/terms.html`, and have a lawyer review them.

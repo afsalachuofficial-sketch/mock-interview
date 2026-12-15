@@ -2,3 +2,4 @@
 KEY_ENCRYPTION_SECRET=change-me-to-32-or-more-random-characters
 SESSION_SECRET=change-me-to-another-32-or-more-random-characters
 GOOGLE_CLIENT_SECRET=from-google-cloud-console
+ADMIN_EMAIL=you@example.com

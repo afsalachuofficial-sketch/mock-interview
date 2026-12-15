@@ -83,6 +83,24 @@ async function logEvent(env, userId, name, detail) {
   try { await env.DB.prepare("INSERT INTO events (user_id, name, detail, created_at) VALUES (?, ?, ?, ?)").bind(userId || null, name.slice(0, 40), detail ? String(detail).slice(0, 200) : null, now()).run(); } catch { /* never block */ }
 }
 
+/* ---------- visit counting (no cookies, no stored IP) ---------- */
+const istDay = (t) => new Date(t + 330 * 60e3).toISOString().slice(0, 10);
+const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|curl|wget|python|headless|monitor/i;
+async function countVisit(request, url, env) {
+  try {
+    // Only real page loads: browsers mark them Sec-Fetch-Dest: document. Skips assets, scripts and most bots.
+    if (request.method !== "GET" || request.headers.get("Sec-Fetch-Dest") !== "document") return;
+    if (url.pathname.startsWith("/admin")) return;
+    const ua = request.headers.get("User-Agent") || "";
+    if (!ua || BOT_UA.test(ua)) return;
+    const day = istDay(now());
+    const data = new TextEncoder().encode(`${env.SESSION_SECRET}|${day}|${request.headers.get("CF-Connecting-IP") || ""}|${ua}`);
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+    const vid = Array.from(hash.slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+    await env.DB.prepare("INSERT INTO visits (day, vid, hits) VALUES (?, ?, 1) ON CONFLICT(day, vid) DO UPDATE SET hits = hits + 1").bind(day, vid).run();
+  } catch { /* never block a page */ }
+}
+
 function parseJSONLoose(text) {
   try { return JSON.parse(text); } catch { /* fall through */ }
   const m = text.match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -528,6 +546,36 @@ route("POST", "/api/sessions/:id/camera", async ({ env, uid, params, cfg }) => {
   return json({ notes: (j.notes || []).map((x) => String(x).slice(0, 400)), setup: (j.setup || []).map((x) => String(x).slice(0, 400)) });
 });
 
+/* ---------- owner-only stats (ADMIN_EMAIL secret) ---------- */
+route("GET", "/api/admin/stats", async ({ env, uid }) => {
+  const u = await getUser(env, uid);
+  const admin = (env.ADMIN_EMAIL || "").trim().toLowerCase();
+  if (!admin || !u || String(u.email).toLowerCase() !== admin) return fail("not_found", "Not found.", 404);
+  const DAYS = 30, t = now();
+  const since = istDay(t - (DAYS - 1) * 86400e3);
+  const DAY_SQL = "date(created_at / 1000, 'unixepoch', '+330 minutes')";
+  const [visits, evs, logins, totals] = await Promise.all([
+    env.DB.prepare("SELECT day, COUNT(*) AS visitors, SUM(hits) AS views FROM visits WHERE day >= ? GROUP BY day").bind(since).all(),
+    env.DB.prepare(`SELECT ${DAY_SQL} AS day, name, COUNT(*) AS c FROM events WHERE name IN ('signup','call_started','call_completed','scored') AND ${DAY_SQL} >= ? GROUP BY day, name`).bind(since).all(),
+    env.DB.prepare(`SELECT ${DAY_SQL} AS day, COUNT(DISTINCT user_id) AS c FROM events WHERE name = 'login' AND ${DAY_SQL} >= ? GROUP BY day`).bind(since).all(),
+    env.DB.batch([
+      env.DB.prepare("SELECT COUNT(*) AS c FROM users"),
+      env.DB.prepare("SELECT COUNT(DISTINCT user_id) AS c FROM api_keys"),
+      env.DB.prepare("SELECT COUNT(*) AS c FROM sessions"),
+      env.DB.prepare("SELECT COUNT(*) AS c FROM sessions WHERE status = 'scored'"),
+      env.DB.prepare("SELECT COUNT(*) AS c FROM visits WHERE day = ?").bind(istDay(t)),
+    ]),
+  ]);
+  const byDay = {};
+  for (let i = DAYS - 1; i >= 0; i--) { const d = istDay(t - i * 86400e3); byDay[d] = { day: d, visitors: 0, views: 0, signups: 0, activeUsers: 0, started: 0, completed: 0, scored: 0 }; }
+  for (const r of visits.results || []) if (byDay[r.day]) { byDay[r.day].visitors = r.visitors; byDay[r.day].views = r.views; }
+  const key = { signup: "signups", call_started: "started", call_completed: "completed", scored: "scored" };
+  for (const r of evs.results || []) if (byDay[r.day]) byDay[r.day][key[r.name]] = r.c;
+  for (const r of logins.results || []) if (byDay[r.day]) byDay[r.day].activeUsers = r.c;
+  const [users, withKey, sessions, scored, today] = totals.map((x) => x.results[0].c);
+  return json({ days: Object.values(byDay).reverse(), totals: { users, usersWithKey: withKey, interviews: sessions, interviewsScored: scored, visitorsToday: today } });
+});
+
 /* ---------- analytics + client errors (no content, no keys) ---------- */
 const EVENT_NAMES = new Set(["onboarding_started", "device_check_ok", "device_check_failed", "call_dropped", "backup_mode", "rescored", "reinterview", "report_downloaded", "unsupported_browser"]);
 route("POST", "/api/events", async ({ env, uid, request }) => {
@@ -549,7 +597,10 @@ route("POST", "/api/errors", async ({ env, uid, request }) => {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith("/api/")) {
+      ctx.waitUntil(countVisit(request, url, env));
+      return env.ASSETS.fetch(request);
+    }
     const secure = url.protocol === "https:";
     try {
       // CSRF: state-changing requests must come from our own pages.
@@ -593,6 +644,7 @@ export default {
       env.DB.prepare("DELETE FROM sessions WHERE started_at < ?").bind(t - cfg.retention.sessionsDays * day),
       env.DB.prepare("DELETE FROM events WHERE created_at < ?").bind(t - 400 * day),
       env.DB.prepare("DELETE FROM errors WHERE created_at < ?").bind(t - 90 * day),
+      env.DB.prepare("DELETE FROM visits WHERE day < ?").bind(istDay(t - 400 * day)),
       env.DB.prepare("DELETE FROM rate WHERE window_start < ?").bind(t - 2 * day),
     ]);
     // Inactive accounts: remove everything.
