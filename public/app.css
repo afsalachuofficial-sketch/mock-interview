@@ -168,7 +168,7 @@ main > section:not(.hidden) { animation: rise .45s var(--ease) backwards; }
 .more { position: relative; margin-left: auto; }
 .more summary { list-style: none; min-height: 44px; display: flex; align-items: center; padding: 0 16px; font: 700 15px var(--h); border: 1.5px solid var(--ink); border-radius: 10px; }
 .more summary::-webkit-details-marker { display: none; }
-.more > div { position: absolute; right: 0; top: 50px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 12px; padding: 10px; box-shadow: 4px 4px 0 var(--ink); white-space: nowrap; }
+.more > div { position: absolute; right: 0; top: 50px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 12px; padding: 10px; box-shadow: 4px 4px 0 var(--ink); white-space: nowrap; z-index: 5; }
 details { border: 1.5px dashed var(--line); border-radius: 12px; padding: 10px 14px; margin: 10px 0; transition: background-color .3s; }
 details[open] { background: #f4ecff; border-color: transparent; }
 details[open] > :not(summary) { animation: rise .35s var(--ease); }
