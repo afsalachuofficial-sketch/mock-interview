@@ -158,7 +158,7 @@ export async function generate(cfg, provider, key, models, opts) {
       } catch (e) {
         lastErr = e;
         attempts.push(`${model}${useSearch ? "+s" : ""} ${e.code} ${Date.now() - t0}ms ${(e.detail || "").slice(0, 120)}`);
-        e.attempts = attempts;
+        e.attempts = attempts; e.provider = provider; e.model = model;
         if (e.code === "key_invalid" || e.code === "quota_billing") throw e;
         // Gemini free-tier quotas are per model, so a quota error on one model is worth trying the next.
         if (String(e.code).startsWith("quota") && provider !== "gemini") throw e;

@@ -29,6 +29,15 @@ async function body(request) {
 }
 const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 
+/* Friendly errors that mean "the AI side failed" (not "the user did something wrong"). They are logged so the failure rate can be measured. */
+const PROVIDER_CODES = new Set(["quota_daily", "quota_billing", "quota_minute", "timeout", "provider_down", "provider_error", "network", "empty", "key_invalid", "model_missing", "no_model", "token_failed"]);
+export async function logFriendly(env, uid, where, e, startedAt, fallbackProvider) {
+  if (!(e instanceof FriendlyError) || !PROVIDER_CODES.has(e.code)) return;
+  const msg = `${e.code} ${where} ${e.provider || fallbackProvider || "-"} ${e.model || "-"} ${Date.now() - startedAt}ms`;
+  console.log("friendly_error", msg);
+  try { await env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (?, 'friendly', ?, ?)").bind(uid || null, msg.slice(0, 500), now()).run(); } catch { /* never block */ }
+}
+
 /* ---------- rate limits (per user, fixed window) ---------- */
 async function rateLimit(env, userId, bucket, max, windowSec) {
   const t = now(), start = t - (t % (windowSec * 1000));
@@ -149,15 +158,21 @@ route("GET", "/api/auth/google/callback", async ({ env, url, request, secure }) 
   if (!state || url.searchParams.get("state") !== state || !url.searchParams.get("code")) {
     return new Response(null, { status: 302, headers: back(url.searchParams.get("error") === "access_denied" ? "cancelled" : "expired") });
   }
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ code: url.searchParams.get("code"), client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET || "",
-      redirect_uri: url.origin + "/api/auth/google/callback", grant_type: "authorization_code", code_verifier: verifier }),
-  });
-  if (!r.ok) return new Response(null, { status: 302, headers: back("failed") });
+  // Any failure from here (Google unreachable, bad code, bad token) sends the user back with a message, never a 500 page.
   let g;
-  try { g = await verifyGoogleIdToken(env, (await r.json()).id_token); }
-  catch { return new Response(null, { status: 302, headers: back("failed") }); }
+  try {
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code: url.searchParams.get("code"), client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET || "",
+        redirect_uri: url.origin + "/api/auth/google/callback", grant_type: "authorization_code", code_verifier: verifier }),
+    });
+    if (!r.ok) throw new Error("token exchange " + r.status);
+    g = await verifyGoogleIdToken(env, (await r.json()).id_token);
+  } catch (e) {
+    console.error("oauth_failed", e && e.message);
+    try { await env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (NULL, 'oauth', ?, ?)").bind(String(e && e.message).slice(0, 300), now()).run(); } catch { /* never block */ }
+    return new Response(null, { status: 302, headers: back("failed") });
+  }
   const existing = await getUser(env, g.sub);
   if (existing) await env.DB.prepare("UPDATE users SET email = ?, name = ?, last_seen_at = ? WHERE id = ?").bind(g.email, g.name, now(), g.sub).run();
   else {
@@ -355,6 +370,7 @@ route("POST", "/api/brief", async ({ env, ctx, uid, request, cfg }) => {
     } catch (e) {
       if (!(e instanceof FriendlyError)) console.error("brief_error", e && e.stack);
       await trace(e.attempts || [String(e && e.message)]);
+      await logFriendly(env, uid, "/api/brief", e, t0, provider);
       send({ error: e instanceof FriendlyError ? { code: e.code, message: e.message } : { code: "server_error", message: "Something went wrong on our side. Try again in a moment." } });
     } finally { writer.close().catch(() => {}); }
   })());
@@ -619,6 +635,8 @@ export default {
       return env.ASSETS.fetch(request);
     }
     const secure = url.protocol === "https:";
+    const startedAt = Date.now();
+    let uid = null;
     try {
       // CSRF: state-changing requests must come from our own pages.
       if (request.method !== "GET") {
@@ -631,7 +649,6 @@ export default {
         const m = r.re.exec(url.pathname);
         if (!m) continue;
         const cfg = await loadConfig(env);
-        let uid = null;
         if (r.auth) {
           const sess = await readSession(env, request);
           // The account must still exist and the cookie must not predate a sign-out.
@@ -645,7 +662,7 @@ export default {
       }
       return fail("not_found", "Not found.", 404);
     } catch (e) {
-      if (e instanceof FriendlyError) return fail(e.code, e.message, e.status);
+      if (e instanceof FriendlyError) { await logFriendly(env, uid, url.pathname, e, startedAt); return fail(e.code, e.message, e.status); }
       console.error("api_error", url.pathname, e && e.stack);
       try { await env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (NULL, 'server', ?, ?)").bind(`${url.pathname}: ${String(e && e.message).slice(0, 300)}`, now()).run(); } catch { /* ignore */ }
       return fail("server_error", "Something went wrong on our side. Try again in a moment.", 500);
@@ -656,23 +673,46 @@ export default {
   async scheduled(event, env) {
     const cfg = await loadConfig(env);
     const day = 86400e3, t = now();
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM snapshots WHERE created_at < ?").bind(t - cfg.retention.snapshotsDays * day),
-      env.DB.prepare("DELETE FROM sessions WHERE started_at < ?").bind(t - cfg.retention.sessionsDays * day),
-      env.DB.prepare("DELETE FROM events WHERE created_at < ?").bind(t - 400 * day),
-      env.DB.prepare("DELETE FROM errors WHERE created_at < ?").bind(t - 90 * day),
-      env.DB.prepare("DELETE FROM visits WHERE day < ?").bind(istDay(t - 400 * day)),
-      env.DB.prepare("DELETE FROM rate WHERE window_start < ?").bind(t - 2 * day),
-    ]);
-    // Inactive accounts: remove everything.
-    const old = (await env.DB.prepare("SELECT id FROM users WHERE COALESCE(last_seen_at, created_at) < ?").bind(t - cfg.retention.inactiveAccountDays * day).all()).results || [];
-    for (const u of old) {
+    try {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM snapshots WHERE created_at < ?").bind(t - cfg.retention.snapshotsDays * day),
+        env.DB.prepare("DELETE FROM sessions WHERE started_at < ?").bind(t - cfg.retention.sessionsDays * day),
+        env.DB.prepare("DELETE FROM events WHERE created_at < ?").bind(t - 400 * day),
+        env.DB.prepare("DELETE FROM errors WHERE created_at < ?").bind(t - 90 * day),
+        env.DB.prepare("DELETE FROM visits WHERE day < ?").bind(istDay(t - 400 * day)),
+        env.DB.prepare("DELETE FROM rate WHERE window_start < ?").bind(t - 2 * day),
+      ]);
+    } catch (e) { await cronError(env, "retention", e); } // must not stop the account clean-up below
+    await purgeInactiveUsers(env, cfg, t);
+  },
+};
+
+/* ---------- inactive-account removal ----------
+   A limited number of accounts per run, each in its own try/catch, so one bad account or a big backlog
+   cannot stop the run. Whatever is left is picked up by the next daily run. */
+export const PURGE_BATCH = 20;
+async function cronError(env, what, e) {
+  console.error("cron_" + what, e && e.message);
+  try { await env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (NULL, 'cron', ?, ?)").bind(`${what}: ${String(e && e.message).slice(0, 300)}`, now()).run(); } catch { /* never block */ }
+}
+export async function purgeInactiveUsers(env, cfg, t) {
+  const day = 86400e3;
+  let old = [];
+  try {
+    old = (await env.DB.prepare("SELECT id FROM users WHERE COALESCE(last_seen_at, created_at) < ? ORDER BY COALESCE(last_seen_at, created_at) LIMIT ?").bind(t - cfg.retention.inactiveAccountDays * day, PURGE_BATCH).all()).results || [];
+  } catch (e) { await cronError(env, "purge_list", e); return { deleted: 0, failed: 0 }; }
+  let deleted = 0, failed = 0;
+  for (const u of old) {
+    try {
       await env.DB.batch(["snapshots", "sessions", "resumes", "api_keys", "rate"].map((tb) => env.DB.prepare(`DELETE FROM ${tb} WHERE user_id = ?`).bind(u.id))
         .concat([
           env.DB.prepare("UPDATE events SET user_id = NULL WHERE user_id = ?").bind(u.id),
           env.DB.prepare("UPDATE errors SET user_id = NULL WHERE user_id = ?").bind(u.id),
           env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.id),
         ]));
-    }
-  },
-};
+      deleted++;
+    } catch (e) { failed++; await cronError(env, "purge_user", e); }
+  }
+  console.log("cron_purge", deleted, "deleted", failed, "failed");
+  return { deleted, failed };
+}

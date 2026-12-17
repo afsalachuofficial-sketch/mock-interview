@@ -23,10 +23,27 @@ export function setStatus(kind, text) {
   $("status-text").textContent = text;
 }
 
+/* ---------- audio contexts ----------
+   iPhone Safari only lets audio start from a tap. The tap handler calls primeAudio() before any await, and the
+   call then uses these already-running contexts instead of creating new ones after the mic prompt (when the tap no longer counts). */
+let primed = [];
+export function primeAudio() {
+  closePrimed();
+  for (let i = 0; i < 3; i++) {
+    try { const c = new AudioContext(); c.resume().catch(() => {}); primed.push(c); } catch { /* the call falls back to creating its own */ }
+  }
+}
+function takeCtx() {
+  const c = primed.find((x) => x.state !== "closed");
+  if (c) { primed = primed.filter((x) => x !== c); return c; }
+  return new AudioContext();
+}
+function closePrimed() { for (const c of primed) { try { c.close(); } catch { /* ignore */ } } primed = []; }
+
 /* ---------- voice level meter (works for every engine) ---------- */
 class VoiceMeter {
   constructor(stream) {
-    this.ctx = new AudioContext();
+    this.ctx = takeCtx();
     this.an = this.ctx.createAnalyser();
     this.an.fftSize = 1024;
     this.ctx.createMediaStreamSource(stream).connect(this.an);
@@ -112,6 +129,10 @@ export class CallSession {
     this.startClock();
     this.autosave = setInterval(() => this.save(), Math.max(3, this.C.call.autosaveEverySeconds) * 1000);
     window.addEventListener("beforeunload", this.onUnload = (e) => { if (!this.ended) { this.save(true); e.preventDefault(); e.returnValue = ""; } });
+    // Phones: a locked screen or another tab pauses the page. Save what we have, keep the screen awake, and recover when the user is back.
+    window.addEventListener("pagehide", this.onHide = () => { if (!this.ended) this.save(true); });
+    document.addEventListener("visibilitychange", this.onVis = () => this.onVisibility());
+    this.holdScreen();
 
     let live = null;
     if (!this.forceBackup) {
@@ -131,6 +152,23 @@ export class CallSession {
       await this.switchToBackup(this.forceBackup ? "Starting voice mode…" : `Live voice couldn't start: ${e.message}. We switched to backup voice mode. It works, but it's slower and uses your browser's voice.`);
     }
     if (this.cameraOn) this.startSnapshots();
+  }
+
+  async holdScreen() {
+    try { if (navigator.wakeLock && !this.ended && !(this.wake && !this.wake.released)) this.wake = await navigator.wakeLock.request("screen"); }
+    catch { /* not supported or refused: the call still works */ }
+  }
+  resumeAudio() {
+    const list = [this.meter && this.meter.ctx, this.engine && this.engine.inCtx, this.engine && this.engine.outCtx];
+    for (const c of list) if (c && c.state !== "running" && c.state !== "closed") c.resume().catch(() => {});
+  }
+  onVisibility() {
+    if (this.ended) return;
+    if (document.hidden) { this.hiddenAt = Date.now(); this.log("page_hidden"); this.save(true); return; }
+    this.log(`page_visible after ${Math.round((Date.now() - (this.hiddenAt || Date.now())) / 1000)}s`);
+    this.holdScreen();
+    this.resumeAudio();
+    try { this.engine && this.engine.onVisible && this.engine.onVisible(); } catch { /* ignore */ }
   }
 
   async switchToBackup(reason) {
@@ -256,6 +294,10 @@ export class CallSession {
   close() {
     clearInterval(this.clock); clearInterval(this.snapTimer); clearInterval(this.autosave);
     if (this.onUnload) window.removeEventListener("beforeunload", this.onUnload);
+    if (this.onHide) window.removeEventListener("pagehide", this.onHide);
+    if (this.onVis) document.removeEventListener("visibilitychange", this.onVis);
+    try { this.wake && this.wake.release(); } catch { /* ignore */ }
+    closePrimed();
     try { this.engine && this.engine.stop(); } catch { /* ignore */ }
     try { this.meter && this.meter.close(); } catch { /* ignore */ }
     try { this.stream && this.stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
@@ -274,14 +316,14 @@ class GeminiEngine {
     this.playQueue = []; this.nextPlay = 0; this.reconnects = 0; this.micPaused = false; this.canInterrupt = true;
   }
   async start() {
-    this.inCtx = new AudioContext();
+    this.inCtx = takeCtx();
     const source = this.inCtx.createMediaStreamSource(this.sess.stream);
     await this.inCtx.audioWorklet.addModule("/js/mic-worklet.js");
     this.micNode = new AudioWorkletNode(this.inCtx, "mic-capture");
     source.connect(this.micNode);
     this.micNode.port.onmessage = (e) => this.onMic(e.data);
-    this.outCtx = new AudioContext();
-    if (this.outCtx.state === "suspended") await this.outCtx.resume();
+    this.outCtx = takeCtx();
+    if (this.outCtx.state !== "running") await this.outCtx.resume();
     await this.connect(true);
   }
   setupMsg() {
@@ -357,6 +399,10 @@ class GeminiEngine {
     if (!this.sess.ended) this.sess.switchToBackup("The live connection dropped. Switched to backup voice mode.");
   }
   send(obj) { if (this.ws && this.ready && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj)); }
+  onVisible() {
+    if (this.stopped || this.sess.ended || this.recovering) return;
+    if (!this.ws || this.ws.readyState !== 1) { this.ready = false; this.recover("page came back, connection was gone"); }
+  }
   onMic(buf) {
     if (this.sess.ended || this.sess.muted || this.micPaused) return;
     this.send({ realtimeInput: { audio: { data: bytesToBase64(new Uint8Array(buf)), mimeType: "audio/pcm;rate=16000" } } });
@@ -451,6 +497,11 @@ class OpenAIEngine {
     this.note(`[Today is ${todayText()}. The candidate has joined the call. Start the interview now.]`, true);
   }
   send(obj) { if (this.dc && this.dc.readyState === "open") this.dc.send(JSON.stringify(obj)); }
+  onVisible() {
+    if (this.stopped || this.sess.ended) return;
+    if (this.pc && ["failed", "closed"].includes(this.pc.connectionState)) { this.sess.switchToBackup("The live connection dropped. Switched to backup voice mode."); return; }
+    $("remote-audio").play().catch(() => {}); // the browser may have paused the audio while the page was hidden
+  }
   note(text, trigger) {
     this.sess.log("note: " + text);
     this.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } });

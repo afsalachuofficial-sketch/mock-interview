@@ -86,3 +86,10 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 - Counted page visits are capped per IP by the `VISIT_LIMITER` rate-limit binding (wrangler.jsonc `ratelimits`). The code skips the cap if the binding is missing.
 - Per-user write budget is 1000 per hour (normal use is a few hundred).
 - Known, accepted: an old cookie from before an account deletion works again if the same Google account signs up again (same user id, epoch 0). Free-tier D1 can still be exhausted by many real Google accounts; watch the D1 dashboard.
+
+## Hardening (17 Dec)
+- Config: `loadConfig` caches the merged D1 overrides for 60 s per isolate. `mergeOverrides` drops rows that are broken JSON, not a known section, or the wrong type, and merges objects section by section. Changing a `config` row takes up to a minute to show. Nothing may mutate the config object (it shares parts with `DEFAULT_CONFIG`).
+- Errors table: kind `friendly` rows are provider-side failures (`quota_*`, `timeout`, `provider_down`, `provider_error`, `network`, `empty`, `key_invalid`, `model_missing`, `no_model`, `token_failed`) as `code path provider model Nms`. Failure rate = these rows against `score_run` events. Kind `oauth` = failed sign-in, `cron` = cleanup failure.
+- Daily cleanup removes at most 20 inactive accounts per run (`PURGE_BATCH`), one try/catch each; a backlog clears over several days.
+- Sign-in callback never 500s: Google unreachable, bad code or bad token all redirect with `signin_error=failed`.
+- Call audio (iPhone Safari): `primeAudio()` runs first in the Start click handler so the AudioContexts are created inside the tap; the call takes them with `takeCtx()`. On `visibilitychange` the call saves, re-requests a screen wake lock, resumes audio and reconnects a dead Gemini socket (`onVisible`). `pagehide` saves too. Not testable in Node: check on a real iPhone (start a call, lock the phone for 20 s, unlock).

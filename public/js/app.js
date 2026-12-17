@@ -3,7 +3,7 @@ import { api, apiStream, tz, track, reportError } from "./api.js";
 import { $, esc, showMsg, showBusy, fillSelect } from "./ui.js";
 import { DeviceCheck, browserProblems, isIOS, savedDevices } from "./devices.js";
 import { pdfToText } from "./pdf.js";
-import { CallSession } from "./call.js";
+import { CallSession, primeAudio } from "./call.js";
 import { scoreSession, setScoringNotifier, isScoring, cancelScoring, reportHTML, trendText, printReport, verdictClass } from "./report.js";
 import { roundLabel } from "./scoring.js";
 
@@ -475,6 +475,7 @@ $("btn-start").onclick = async () => {
   if (!$("c-earphones").checked) return showMsg($("setup-msg"), "Please confirm the earphones box. Without earphones the interviewer can hear itself and get confused.", "err");
   const brief = $("brief").value.trim();
   if (brief.length < 50) return showMsg($("setup-msg"), "Prepare the interview brief first (step 3).", "err");
+  primeAudio(); // must run inside the tap, before any await (iPhone Safari)
   $("btn-start").disabled = true;
   try {
     const info = await api("/api/sessions", { method: "POST", body: { company: $("q-company").value.trim(), role: $("q-role").value.trim(), family: $("q-family").value, level: $("q-level").value, round: setup.round, length: setup.length, drill: setup.drill, callType: setup.type, brief, jd: $("q-jd").value.trim() } });

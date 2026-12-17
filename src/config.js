@@ -436,16 +436,52 @@ null = Not enough evidence: the skill was not tested or the answer was skipped. 
   },
 };
 
-/** Merge D1 overrides (top-level keys only) onto the defaults. */
+/* ---------- config overrides from D1 ----------
+   Rows in the config table override defaults. Overrides are merged section by section, and a row whose type does not
+   match the default (a string where an object belongs, say) is dropped, so one bad row cannot break every request.
+   The merged result is cached per Worker isolate. Nothing mutates the config, so untouched parts are shared, not cloned. */
+const CONFIG_CACHE_MS = 60000;
+let configCache = { at: 0, cfg: null };
+const isPlain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const sameKind = (d, v) => d === null || d === undefined || (v !== null && typeof v === typeof d && Array.isArray(v) === Array.isArray(d));
+
+function mergeSection(d, v) {
+  if (!isPlain(d)) return v;
+  const out = { ...d };
+  for (const [k, x] of Object.entries(v)) {
+    if (!(k in d)) out[k] = x; // a new entry, such as an extra role family
+    else if (!sameKind(d[k], x)) continue; // wrong type: keep the default
+    else out[k] = isPlain(d[k]) ? mergeSection(d[k], x) : x;
+  }
+  return out;
+}
+
+/** Pure merge: defaults + rows of { key, value_json }. Returns { cfg, rejected: [key] }. */
+export function mergeOverrides(defaults, rows) {
+  const cfg = { ...defaults }, rejected = [];
+  for (const row of rows || []) {
+    let v;
+    try { v = JSON.parse(row.value_json); } catch { rejected.push(row.key); continue; }
+    if (!(row.key in defaults) || v === null || !sameKind(defaults[row.key], v)) { rejected.push(row.key); continue; }
+    cfg[row.key] = isPlain(defaults[row.key]) ? mergeSection(defaults[row.key], v) : v;
+  }
+  return { cfg, rejected };
+}
+
+export function clearConfigCache() { configCache = { at: 0, cfg: null }; }
+
 export async function loadConfig(env) {
-  const cfg = structuredClone(DEFAULT_CONFIG);
+  if (configCache.cfg && Date.now() - configCache.at < CONFIG_CACHE_MS) return configCache.cfg;
   try {
     const { results } = await env.DB.prepare("SELECT key, value_json FROM config").all();
-    for (const row of results || []) {
-      try { cfg[row.key] = JSON.parse(row.value_json); } catch { /* ignore bad rows */ }
-    }
-  } catch { /* table missing in a fresh dev db: use defaults */ }
-  return cfg;
+    const { cfg, rejected } = mergeOverrides(DEFAULT_CONFIG, results);
+    if (rejected.length) console.warn("config_rows_ignored", rejected.join(","));
+    configCache = { at: Date.now(), cfg };
+    return cfg;
+  } catch {
+    // Table missing in a fresh dev db, or D1 hiccup: keep serving the last good config, else the defaults.
+    return configCache.cfg || DEFAULT_CONFIG;
+  }
 }
 
 /** The part of the config the browser may see (no prompts). */
