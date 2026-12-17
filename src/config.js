@@ -329,6 +329,14 @@ export const DEFAULT_CONFIG = {
   },
 
   /* ---------- Rounds shared by all families ---------- */
+  /* ---------- Quick drill: 5 minutes on one topic ---------- */
+  drills: {
+    intro: { label: "Tell me about yourself", round: "hr", focus: "Ask them to tell you about themselves, then ask 2 or 3 follow-ups on gaps, structure and fit for this role. Finish by asking for a tighter 60-second version." },
+    hr: { label: "HR and behavioural questions", round: "hr", focus: "Ask about 3 HR or behavioural questions (for example strengths, a conflict, a failure, why they are leaving), one short follow-up each." },
+    tech: { label: "Technical questions for your role", round: "skills", focus: "Ask about 3 technical questions for this role from the plan, getting harder each time, one short follow-up each." },
+    why: { label: "Why this company and role", round: "hr", focus: "Ask why this company, why this role, and what they know about the company. Probe for specifics and push back on generic answers." },
+  },
+
   rounds: {
     hr: {
       label: "HR / screening",
@@ -450,6 +458,7 @@ export function publicConfig(cfg) {
     roleFamilies: Object.fromEntries(Object.entries(cfg.roleFamilies).map(([k, v]) => [k, { label: v.label, hmSkills: v.hmSkills, skillsRound: { label: v.skillsRound.label, skills: v.skillsRound.skills } }])),
     rounds: Object.fromEntries(Object.entries(cfg.rounds).map(([k, v]) => [k, { label: v.label, skills: Array.isArray(v.skills) ? v.skills : null }])),
     fullLoop: cfg.fullLoop,
+    drills: Object.fromEntries(Object.entries(cfg.drills).map(([k, v]) => [k, { label: v.label, round: v.round }])),
     scoring: {
       runs: cfg.scoring.runs,
       disagreementFlag: cfg.scoring.disagreementFlag,

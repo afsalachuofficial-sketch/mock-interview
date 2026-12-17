@@ -24,10 +24,10 @@ test("voice-only interviews tell the interviewer there is no video", () => {
   assert.match(interviewerSystemPrompt(C, { ...sess("hm", "tech"), call_type: "video" }, "", "UTC"), /by video call/);
 });
 
-test("5-minute quick drill: tight interviewer prompt and scoring only for tested skills", () => {
-  const q = { ...sess("hm", "tech"), length_min: 5, transcript: [] };
-  assert.match(interviewerSystemPrompt(C, q, "", "UTC"), /QUICK DRILL \(5 minutes\)/);
+test("quick drill: topic-focused interviewer prompt and scoring only for tested skills", () => {
+  const q = { ...sess("skills", "tech"), length_min: 5, drill: "tech" };
+  assert.match(interviewerSystemPrompt(C, q, "", "UTC"), /QUICK DRILL \(5 minutes\) on one topic: Technical questions/);
   assert.doesNotMatch(interviewerSystemPrompt(C, sess("hm", "tech"), "", "UTC"), /QUICK DRILL/);
-  assert.match(scoringPrompt(C, q, [], "", "UTC"), /5-minute quick drill/);
+  assert.match(scoringPrompt(C, q, [], "", "UTC"), /5-minute quick drill on one topic/);
   assert.doesNotMatch(scoringPrompt(C, sess("hm", "tech"), [], "", "UTC"), /quick drill/);
 });

@@ -100,7 +100,7 @@ export function reportHTML(C, rec, trend) {
   const sc = (x) => (x == null ? "Not enough evidence" : Number(x).toFixed(1));
   const level = C.levels[rec.level]?.label || "";
   const fam = C.roleFamilies[rec.family]?.label || "";
-  let h = `<div class="card"><h2>${esc(rec.company)} · ${esc(roundLabel(C, rec.family, rec.round))}</h2>
+  let h = `<div class="card"><h2>${esc(rec.company)} · ${esc(rec.drill ? "Quick drill: " + (C.drills[rec.drill]?.label || "") : roundLabel(C, rec.family, rec.round))}</h2>
     <div class="hint">${esc(date)} · ${mins} min · ${esc(fam)} · ${esc(level)} · interviewer: ${esc(rec.interviewer)}${rec.callType === "voice" ? " · voice only" : rec.callType === "video" ? " · video" : ""}${rec.mode === "backup" ? " · backup voice mode" : ""}</div>`;
   if (r) {
     const pct = (x) => Math.max(0, Math.min(100, (Number(x) / 5) * 100));

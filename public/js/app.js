@@ -280,7 +280,7 @@ async function renderHome() {
     row.className = "irow";
     const key = Object.entries(C.scoring.verdictLabels).find(([, v]) => v === s.verdict)?.[0];
     const score = s.total != null ? " · " + Number(s.total).toFixed(1) + " / 5" : "";
-    row.innerHTML = `<span><strong>${esc(s.company || "-")} · ${esc(roundLabel(C, s.family, s.round))}</strong><small>${esc(new Date(s.startedAt).toLocaleDateString())}${s.callType ? " · " + esc(TYPE_LABEL[s.callType] || "") : ""}${score}</small></span><span class="pill ${verdictClass(key)}">${esc(s.verdict || statusText[s.status] || "-")}</span>`;
+    row.innerHTML = `<span><strong>${esc(s.company || "-")} · ${esc(s.drill ? "Quick drill: " + (C.drills[s.drill]?.label || "") : roundLabel(C, s.family, s.round))}</strong><small>${esc(new Date(s.startedAt).toLocaleDateString())}${s.callType ? " · " + esc(TYPE_LABEL[s.callType] || "") : ""}${score}</small></span><span class="pill ${verdictClass(key)}">${esc(s.verdict || statusText[s.status] || "-")}</span>`;
     row.onclick = () => openReport(s.id);
     list.appendChild(row);
   }
@@ -360,7 +360,7 @@ function drawProviderSelects() {
 /* =====================================================================
    Setup
    ===================================================================== */
-const setup = { round: "hm", length: null, type: null }; // type: "video" (camera on) or "voice" (no camera)
+const setup = { round: "hm", length: null, type: null, drill: null }; // type: "video" (camera on) or "voice" (no camera)
 const TYPE_LABEL = { video: "Video interview", voice: "Voice only" };
 let QUICK = false; // Quick drill card: open setup with 5 minutes and the main round preset
 let PREFILL = null; // a past interview to copy into the setup form (Re-interview)
@@ -370,11 +370,13 @@ function renderSetup() {
   if (p) {
     $("q-company").value = p.company || ""; $("q-role").value = p.role || ""; $("q-jd").value = p.jd || "";
     setup.round = p.round === "full" || C.rounds[p.round] ? p.round : setup.round;
-    if (C.lengths.includes(p.length)) setup.length = p.length;
+    if (!p.drill && C.lengths.includes(p.length)) setup.length = p.length;
     $("brief").value = p.brief || "";
     $("brief").classList.toggle("hidden", !$("brief").value.trim());
   }
-  if (QUICK) { QUICK = false; setup.length = 5; if (setup.round === "full") setup.round = "hm"; }
+  setup.drill = QUICK ? "intro" : p?.drill || null; QUICK = false; // Quick drill: 5 minutes on one topic
+  if (setup.drill) { setup.length = 5; setup.round = C.drills[setup.drill].round; }
+  else if (setup.length === 5) setup.length = C.defaultLength;
   setup.length = setup.length || C.defaultLength;
   setup.type = TYPE_LABEL[p?.callType] ? p.callType : ME.consent.camera ? "video" : "voice";
   showMsg($("type-msg"), "");
@@ -394,14 +396,20 @@ function renderSetup() {
 function renderSegs() {
   const fam = $("q-family").value;
   const rs = $("round-seg"); rs.innerHTML = "";
-  if (setup.length === 5 && setup.round === "full") setup.round = "hm"; // no time for several rounds in 5 minutes
-  const rounds = Object.keys(C.rounds).map((id) => [id, roundLabel(C, fam, id)]).concat(setup.length === 5 ? [] : [["full", "Full loop"]]);
+  const drill = !!setup.drill; // Quick drill: pick a topic instead of round and length
+  rs.previousElementSibling.textContent = drill ? "Quick drill topic (5 minutes)" : "Round";
+  $("length-seg").previousElementSibling.classList.toggle("hidden", drill); $("length-seg").classList.toggle("hidden", drill);
+  const rounds = drill ? [] : Object.keys(C.rounds).map((id) => [id, roundLabel(C, fam, id)]).concat([["full", "Full loop"]]);
   for (const [id, label] of rounds) {
     const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = setup.round === id ? "on" : "";
     b.onclick = () => { setup.round = id; renderSegs(); }; rs.appendChild(b);
   }
+  if (drill) for (const [id, d] of Object.entries(C.drills)) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = d.label; b.className = setup.drill === id ? "on" : "";
+    b.onclick = () => { setup.drill = id; setup.round = d.round; renderSegs(); }; rs.appendChild(b);
+  }
   const ls = $("length-seg"); ls.innerHTML = "";
-  for (const m of C.lengths) {
+  for (const m of C.lengths.filter((x) => x >= 10)) {
     const b = document.createElement("button"); b.type = "button"; b.textContent = m + " min"; b.className = setup.length === m ? "on" : "";
     b.onclick = () => { setup.length = m; renderSegs(); }; ls.appendChild(b);
   }
@@ -469,7 +477,7 @@ $("btn-start").onclick = async () => {
   if (brief.length < 50) return showMsg($("setup-msg"), "Prepare the interview brief first (step 3).", "err");
   $("btn-start").disabled = true;
   try {
-    const info = await api("/api/sessions", { method: "POST", body: { company: $("q-company").value.trim(), role: $("q-role").value.trim(), family: $("q-family").value, level: $("q-level").value, round: setup.round, length: setup.length, callType: setup.type, brief, jd: $("q-jd").value.trim() } });
+    const info = await api("/api/sessions", { method: "POST", body: { company: $("q-company").value.trim(), role: $("q-role").value.trim(), family: $("q-family").value, level: $("q-level").value, round: setup.round, length: setup.length, drill: setup.drill, callType: setup.type, brief, jd: $("q-jd").value.trim() } });
     showMsg($("setup-msg"), "");
     await runCall({ ...info, company: $("q-company").value.trim(), round: setup.round, length: setup.length, family: $("q-family").value });
   } catch (e) { showMsg($("setup-msg"), e.message, "err"); }

@@ -369,10 +369,11 @@ route("POST", "/api/sessions", async ({ env, uid, request, cfg }) => {
   await rateLimit(env, uid, "sessions", cfg.limits.sessionsPerDay, 86400);
   const used = await env.DB.prepare("SELECT COALESCE(SUM(length(transcript_json) + COALESCE(length(result_json), 0) + COALESCE(length(brief), 0) + COALESCE(length(jd), 0)), 0) AS n FROM sessions WHERE user_id = ?").bind(uid).first();
   if (used.n > MAX_USER_STORAGE) throw new FriendlyError("storage_full", "Your account is full. Delete some old interviews in Home, then try again.", 413);
-  const round = b.round === "full" || cfg.rounds[b.round] ? b.round : "hm";
+  const drill = cfg.drills[b.drill] ? b.drill : null; // Quick drill: fixed round and 5 minutes
+  const round = drill ? cfg.drills[drill].round : b.round === "full" || cfg.rounds[b.round] ? b.round : "hm";
   const family = cfg.roleFamilies[b.family] ? b.family : "general";
   const level = cfg.levels[b.level] ? b.level : "junior";
-  const length = cfg.lengths.includes(Number(b.length)) ? Number(b.length) : cfg.defaultLength;
+  const length = drill ? 5 : cfg.lengths.includes(Number(b.length)) ? Number(b.length) : cfg.defaultLength;
   const brief = str(b.brief, 20000).trim();
   if (brief.length < 50) throw new FriendlyError("brief_missing", "Create the brief first.");
   const field = (name) => { const m = new RegExp("^[ \\t]*" + name + "[ \\t]*:[ \\t]*(.+)$", "im").exec(brief); return m ? m[1].trim().slice(0, 200) : ""; };
@@ -380,26 +381,26 @@ route("POST", "/api/sessions", async ({ env, uid, request, cfg }) => {
   // Video needs camera consent; anything else is voice only.
   const callType = b.callType === "video" && u.camera_consent ? "video" : "voice";
   const id = randomId("s_");
-  await env.DB.prepare(`INSERT INTO sessions (id, user_id, status, company, role, role_family, level, round, length_min, provider, mode, brief, jd, interviewer, call_type, started_at, updated_at)
-    VALUES (?, ?, 'in_call', ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?)`)
-    .bind(id, uid, str(b.company, 200) || field("COMPANY") || "Company", str(b.role, 200) || field("ROLE"), family, level, round, length, ["gemini", "openai"].includes(b.provider) ? b.provider : null, brief, str(b.jd, 15000).trim() || null, interviewer, callType, now(), now()).run();
+  await env.DB.prepare(`INSERT INTO sessions (id, user_id, status, company, role, role_family, level, round, length_min, provider, mode, brief, jd, interviewer, call_type, drill, started_at, updated_at)
+    VALUES (?, ?, 'in_call', ?, ?, ?, ?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, uid, str(b.company, 200) || field("COMPANY") || "Company", str(b.role, 200) || field("ROLE"), family, level, round, length, ["gemini", "openai"].includes(b.provider) ? b.provider : null, brief, str(b.jd, 15000).trim() || null, interviewer, callType, drill, now(), now()).run();
   await logEvent(env, uid, "call_started", `${family}/${level}/${round}/${length}`);
-  return json({ id, interviewer, callType, gender: interviewerGender(brief), roundLabel: roundLabel(cfg, family, round) });
+  return json({ id, interviewer, callType, gender: interviewerGender(brief), roundLabel: drill ? "Quick drill: " + cfg.drills[drill].label : roundLabel(cfg, family, round) });
 });
 
 route("GET", "/api/sessions", async ({ env, uid }) => {
-  const rows = (await env.DB.prepare("SELECT id, status, company, role, role_family, level, round, length_min, call_type, started_at, result_json FROM sessions WHERE user_id = ? ORDER BY started_at DESC LIMIT 100").bind(uid).all()).results || [];
+  const rows = (await env.DB.prepare("SELECT id, status, company, role, role_family, level, round, length_min, call_type, drill, started_at, result_json FROM sessions WHERE user_id = ? ORDER BY started_at DESC LIMIT 100").bind(uid).all()).results || [];
   return json(rows.map((r) => {
     let total = null, verdict = null;
     try { const res = JSON.parse(r.result_json || "null"); if (res) { total = res.total; verdict = res.verdict; } } catch { /* ignore */ }
-    return { id: r.id, status: r.status, company: r.company, role: r.role, family: r.role_family, level: r.level, round: r.round, length: r.length_min, callType: r.call_type, startedAt: r.started_at, total, verdict };
+    return { id: r.id, status: r.status, company: r.company, role: r.role, family: r.role_family, level: r.level, round: r.round, length: r.length_min, callType: r.call_type, drill: r.drill, startedAt: r.started_at, total, verdict };
   }));
 });
 
 function sessionOut(s) {
   const parse = (x, d) => { try { return JSON.parse(x) ?? d; } catch { return d; } };
   return {
-    id: s.id, status: s.status, company: s.company, role: s.role, family: s.role_family, level: s.level, round: s.round, length: s.length_min,
+    id: s.id, status: s.status, company: s.company, role: s.role, family: s.role_family, level: s.level, round: s.round, length: s.length_min, drill: s.drill,
     provider: s.provider, mode: s.mode, callType: s.call_type, brief: s.brief, jd: s.jd || "", interviewer: s.interviewer, startedAt: s.started_at, endedAt: s.ended_at, updatedAt: s.updated_at,
     transcript: parse(s.transcript_json, []), events: parse(s.events_json, []), result: parse(s.result_json, null),
     delivery: parse(s.delivery_json, null), camera: parse(s.camera_json, null), scoreError: s.score_error,
