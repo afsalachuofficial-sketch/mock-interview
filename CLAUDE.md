@@ -58,6 +58,7 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 - Users' API keys are encrypted with AES-GCM in D1 and never sent to the browser. The browser only gets short-lived live tokens (Gemini ephemeral token, OpenAI client secret).
 - Google sign-in uses the OAuth code flow with PKCE and a signed HttpOnly cookie. State-changing requests need a same-origin `Origin` and `X-Requested-With: mi`.
 - Strict CSP, no inline scripts.
+- Quick drill (5 min): home card sets length 5 and the hiring-manager round. At 5 minutes the Full loop option is hidden, the interviewer prompt asks ~3 questions with one follow-up each (`QUICK_DRILL` in prompts.js), and the scoring prompt lists only skills actually asked as must-haves so a short call is not marked Not ready for untested skills.
 - Prompts and model lists live in `src/config.js` so they can be changed without code edits.
 - No personal data of the owner anywhere in the repo (a test checks the config). One exception, chosen by the owner: `public/about.html` shows their name, photo (`public/creator.jpg`) and LinkedIn link.
 

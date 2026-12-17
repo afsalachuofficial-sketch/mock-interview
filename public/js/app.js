@@ -267,6 +267,7 @@ function resumePanel(el) {
 let HISTORY = [];
 async function renderHome() {
   $("btn-new").onclick = () => go("setup");
+  $("btn-quick").onclick = () => { QUICK = true; go("setup"); };
   try { HISTORY = await api("/api/sessions"); } catch (e) { showMsg($("global-msg"), e.message, "err"); HISTORY = []; }
   const list = $("history-list");
   list.innerHTML = "";
@@ -361,6 +362,7 @@ function drawProviderSelects() {
    ===================================================================== */
 const setup = { round: "hm", length: null, type: null }; // type: "video" (camera on) or "voice" (no camera)
 const TYPE_LABEL = { video: "Video interview", voice: "Voice only" };
+let QUICK = false; // Quick drill card: open setup with 5 minutes and the main round preset
 let PREFILL = null; // a past interview to copy into the setup form (Re-interview)
 function renderSetup() {
   if (!ME.keys.length) { go("settings"); showMsg($("global-msg"), "Add an API key first.", "err"); return; }
@@ -368,10 +370,11 @@ function renderSetup() {
   if (p) {
     $("q-company").value = p.company || ""; $("q-role").value = p.role || ""; $("q-jd").value = p.jd || "";
     setup.round = p.round === "full" || C.rounds[p.round] ? p.round : setup.round;
-    if (C.lengths.includes(p.length) && p.length >= 10) setup.length = p.length;
+    if (C.lengths.includes(p.length)) setup.length = p.length;
     $("brief").value = p.brief || "";
     $("brief").classList.toggle("hidden", !$("brief").value.trim());
   }
+  if (QUICK) { QUICK = false; setup.length = 5; if (setup.round === "full") setup.round = "hm"; }
   setup.length = setup.length || C.defaultLength;
   setup.type = TYPE_LABEL[p?.callType] ? p.callType : ME.consent.camera ? "video" : "voice";
   showMsg($("type-msg"), "");
@@ -391,13 +394,14 @@ function renderSetup() {
 function renderSegs() {
   const fam = $("q-family").value;
   const rs = $("round-seg"); rs.innerHTML = "";
-  const rounds = Object.keys(C.rounds).map((id) => [id, roundLabel(C, fam, id)]).concat([["full", "Full loop"]]);
+  if (setup.length === 5 && setup.round === "full") setup.round = "hm"; // no time for several rounds in 5 minutes
+  const rounds = Object.keys(C.rounds).map((id) => [id, roundLabel(C, fam, id)]).concat(setup.length === 5 ? [] : [["full", "Full loop"]]);
   for (const [id, label] of rounds) {
     const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.className = setup.round === id ? "on" : "";
     b.onclick = () => { setup.round = id; renderSegs(); }; rs.appendChild(b);
   }
   const ls = $("length-seg"); ls.innerHTML = "";
-  for (const m of C.lengths.filter((x) => x >= 10)) {
+  for (const m of C.lengths) {
     const b = document.createElement("button"); b.type = "button"; b.textContent = m + " min"; b.className = setup.length === m ? "on" : "";
     b.onclick = () => { setup.length = m; renderSegs(); }; ls.appendChild(b);
   }

@@ -471,3 +471,5 @@ main.about h1 { text-align: center; }
 .admin-stats th, .admin-stats td { padding: 6px 10px; border-bottom: 1px dashed var(--line); text-align: right; white-space: nowrap; }
 .admin-stats th:first-child, .admin-stats td:first-child { text-align: left; }
 .admin-stats th { font: 700 13px var(--h); color: var(--muted); }
+.newbtns { display: flex; gap: 10px; flex-wrap: wrap; }
+.newcard #btn-quick { color: var(--cream); border-color: var(--cream); }

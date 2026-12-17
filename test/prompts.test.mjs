@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_CONFIG as C } from "../src/config.js";
-import { briefPrompt, interviewerSystemPrompt } from "../src/prompts.js";
+import { briefPrompt, interviewerSystemPrompt, scoringPrompt } from "../src/prompts.js";
 
 const sess = (round, role_family) => ({ round, role_family, level: "mid", length_min: 20, brief: "" });
 
@@ -22,4 +22,12 @@ test("hiring-manager skills no longer score technical fundamentals", () => {
 test("voice-only interviews tell the interviewer there is no video", () => {
   assert.match(interviewerSystemPrompt(C, { ...sess("hm", "tech"), call_type: "voice" }, "", "UTC"), /by voice call \(audio only, no video\)/);
   assert.match(interviewerSystemPrompt(C, { ...sess("hm", "tech"), call_type: "video" }, "", "UTC"), /by video call/);
+});
+
+test("5-minute quick drill: tight interviewer prompt and scoring only for tested skills", () => {
+  const q = { ...sess("hm", "tech"), length_min: 5, transcript: [] };
+  assert.match(interviewerSystemPrompt(C, q, "", "UTC"), /QUICK DRILL \(5 minutes\)/);
+  assert.doesNotMatch(interviewerSystemPrompt(C, sess("hm", "tech"), "", "UTC"), /QUICK DRILL/);
+  assert.match(scoringPrompt(C, q, [], "", "UTC"), /5-minute quick drill/);
+  assert.doesNotMatch(scoringPrompt(C, sess("hm", "tech"), [], "", "UTC"), /quick drill/);
 });
