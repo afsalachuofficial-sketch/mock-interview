@@ -414,7 +414,7 @@ route("GET", "/api/sessions/:id", async ({ env, uid, params }) => {
 });
 
 const STATUSES = ["in_call", "scoring", "scored", "scoring_failed"];
-const SCORING_LOCK_MS = 90000; // a scoring claim holds this long; after that a stuck one can be retried
+const SCORING_LOCK_MS = 270000; // a scoring claim holds this long; after that a stuck one can be retried
 route("PATCH", "/api/sessions/:id", async ({ env, uid, params, request }) => {
   const s = await getSession(env, uid, params.id);
   const b = await body(request);
@@ -533,8 +533,19 @@ route("POST", "/api/sessions/:id/score-run", async ({ env, uid, params, request,
   const provider = textProvider(u, p);
   const { key, models } = await keyWithModels(env, cfg, uid, provider);
   const t0 = Date.now();
-  const out = await generate(cfg, provider, key, models, { prompt: scoringPrompt(cfg, s, transcript, await resumeText(env, uid), str(b.tz, 60)), json: true, temperature: 0.4, timeoutSeconds: 120 });
-  await logEvent(env, uid, "score_run", `${provider} ${out.model} ${transcript.length}turns ${Date.now() - t0}ms`);
+  const prompt = scoringPrompt(cfg, s, transcript, await resumeText(env, uid), str(b.tz, 60));
+  const tl = (r) => `${provider} ${r.model || "-"} ${transcript.length}t ${Math.round(prompt.length / 1000)}kc ${Date.now() - t0}ms ${(r.attempts || []).some((a) => a === "retry") ? "retry" : "noretry"}`;
+  let out;
+  try {
+    // Streamed: the limit is idle time between chunks (60 s, 120 s before the first), with a 240 s total cap that includes one retry on timeout.
+    out = await generate(cfg, provider, key, models, { prompt, json: true, temperature: 0.4, stream: { firstSeconds: 120, idleSeconds: 60, totalSeconds: 240 } });
+  } catch (e) {
+    console.log("score_run_fail", tl(e), e.code, (e.attempts || []).join(" | "));
+    await logEvent(env, uid, "score_run_fail", `${tl(e)} ${e.code}`);
+    throw e;
+  }
+  console.log("score_run", tl(out), (out.attempts || []).join(" | "));
+  await logEvent(env, uid, "score_run", tl(out));
   return json({ run: parseJSONLoose(out.text), model: out.model, provider });
 });
 

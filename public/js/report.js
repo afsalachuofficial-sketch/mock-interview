@@ -40,11 +40,11 @@ async function runScoring(C, id, msgEl) {
   let rec, claimed = false;
   try {
     rec = await api(`/api/sessions/${id}`);
-    // After a page reload the earlier scoring may still hold the claim for up to 90 s. Wait for it instead of failing.
+    // After a page reload the earlier scoring may still hold the claim for up to 270 s. Wait for it instead of failing.
     for (let tries = 0; ; tries++) {
       try { await api(`/api/sessions/${id}`, { method: "PATCH", signal, body: { status: "scoring", scoreError: null, ...(rec.endedAt ? {} : { ended: true }) } }); claimed = true; break; }
       catch (e) {
-        if (signal.aborted || e.code !== "already_scoring" || tries >= 20) throw e;
+        if (signal.aborted || e.code !== "already_scoring" || tries >= 56) throw e;
         showBusy(msgEl, "This interview is already being scored. Checking again in a few seconds…");
         await sleep(5000);
       }
@@ -54,7 +54,7 @@ async function runScoring(C, id, msgEl) {
     const n = Math.max(1, C.scoring.runs);
     if (signal.aborted) throw new Error("stopped");
     const tick = showScoring(msgEl, () => cancelScoring(id));
-    const passes = Array.from({ length: n }, () => api(`/api/sessions/${id}/score-run`, { method: "POST", signal, body: { tz: tz() } }));
+    const passes = Array.from({ length: n }, () => api(`/api/sessions/${id}/score-run`, { method: "POST", signal, timeout: 270000, body: { tz: tz() } })); // client waits past the server's 240 s total cap
     // Voice-only interviews have no camera, so no camera notes.
     const camP = rec.callType === "voice" ? Promise.resolve(null) : api(`/api/sessions/${id}/camera`, { method: "POST", signal, body: {} }).catch(() => ({ notes: ["Camera tips aren't available this time."], setup: [] }));
     const settled = await Promise.allSettled(passes);

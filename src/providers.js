@@ -41,6 +41,47 @@ async function timedFetch(url, init, seconds) {
   finally { clearTimeout(t); }
 }
 
+/* Streamed call with an idle timeout: aborts only if nothing arrives for firstMs (before the first byte) or idleMs
+   (between chunks), or when capMs passes in total. open(signal) returns the fetch Response; pick(json) returns
+   { text, done } for one SSE event (or throws). */
+async function streamFetch(provider, open, lim, pick) {
+  const ctrl = new AbortController();
+  let timedOut = false, idle;
+  const stop = () => { timedOut = true; ctrl.abort(); };
+  const arm = (ms) => { clearTimeout(idle); idle = setTimeout(stop, ms); };
+  const cap = setTimeout(stop, lim.capMs);
+  arm(lim.firstMs);
+  try {
+    const r = await open(ctrl.signal);
+    if (!r.ok) throw await providerError(provider, r);
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "", text = "", finished = false;
+    for (;;) {
+      const { value, done } = await reader.read();
+      arm(lim.idleMs);
+      buf += done ? "\n" : dec.decode(value, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const raw = line.slice(5).trim();
+        if (!raw || raw === "[DONE]") continue;
+        let j; try { j = JSON.parse(raw); } catch { continue; }
+        const o = pick(j);
+        if (o.text) text += o.text;
+        if (o.done) finished = true;
+      }
+      if (done) break;
+    }
+    if (!text.trim() || !finished) throw new FriendlyError("empty", "The AI's answer was cut off. Try again.", 502);
+    return text.trim();
+  } catch (e) {
+    if (e instanceof FriendlyError) throw e;
+    if (timedOut) throw new FriendlyError("timeout", "The AI took too long to answer. Try again.", 504);
+    throw new FriendlyError("network", "Our server couldn't reach the AI provider. Try again in a moment.", 502);
+  } finally { clearTimeout(idle); clearTimeout(cap); ctrl.abort(); }
+}
+
 /* ---------- model discovery ---------- */
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -102,12 +143,15 @@ export async function generate(cfg, provider, key, models, opts) {
   if (!candidates.length) throw new FriendlyError("no_model", "Your key can't use any of the AI models this app needs. Try another provider in Settings.");
   let lastErr;
   const attempts = []; // per-model trace (no content) so slow or failed calls can be diagnosed from logs
+  const deadline = Date.now() + (opts.stream ? opts.stream.totalSeconds : 0) * 1000; // streamed calls share one total cap, retry included
+  let timeoutRetried = false;
   for (const model of candidates) {
     const useSearch = !!opts.search && models.search.includes(model);
     for (let attempt = 0; attempt < 2; attempt++) {
       const t0 = Date.now();
       try {
-        const out = await generateOnce(provider, key, model, { ...opts, search: useSearch, thinking: models.thinking }, opts.timeoutSeconds || cfg.requestTimeoutSeconds);
+        const stream = opts.stream && !useSearch ? { firstMs: opts.stream.firstSeconds * 1000, idleMs: opts.stream.idleSeconds * 1000, capMs: Math.max(1000, deadline - t0) } : null;
+        const out = await generateOnce(provider, key, model, { ...opts, stream, search: useSearch, thinking: models.thinking }, opts.timeoutSeconds || cfg.requestTimeoutSeconds);
         if (!out.text) throw new FriendlyError("empty", "The AI returned an empty answer. Try again.", 502);
         attempts.push(`${model}${useSearch ? "+s" : ""} ok ${Date.now() - t0}ms${useSearch && !out.searched ? " nogrounding" : ""}`);
         return { text: out.text, model, searched: out.searched, attempts };
@@ -119,7 +163,11 @@ export async function generate(cfg, provider, key, models, opts) {
         // Gemini free-tier quotas are per model, so a quota error on one model is worth trying the next.
         if (String(e.code).startsWith("quota") && provider !== "gemini") throw e;
         if (e.code === "provider_down" && attempt === 0) { await new Promise((r) => setTimeout(r, 2000)); continue; }
-        if (e.code === "timeout") throw e; // another model would make the user wait the full timeout again
+        if (e.code === "timeout") {
+          // Streamed calls (scoring) get one more try on the same model if enough of the total cap is left.
+          if (opts.stream && !timeoutRetried && deadline - Date.now() > 45000) { timeoutRetried = true; attempts.push("retry"); attempt--; continue; }
+          throw e; // another model would make the user wait the full timeout again
+        }
         break; // try the next model
       }
     }
@@ -246,6 +294,25 @@ async function generateOnce(provider, key, model, o, timeout) {
     if (o.search) body.tools = [{ google_search: {} }];
     const level = geminiThinking(model, o.thinking);
     if (level) body.generationConfig.thinkingConfig = level;
+    if (o.stream) {
+      const open = async (signal) => {
+        const go = () => fetch(`${GEMINI}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal,
+        });
+        let r = await go();
+        if (r.status === 400 && level) {
+          const err = await providerError(provider, r.clone());
+          if (/thinking/i.test(err.detail || "")) { delete body.generationConfig.thinkingConfig; r = await go(); }
+        }
+        return r;
+      };
+      const text = await streamFetch(provider, open, o.stream, (j) => {
+        if (j.error) throw new FriendlyError("provider_down", "Google Gemini is having trouble right now. Try again in a few minutes.", 503);
+        const cand = (j.candidates || [])[0] || {};
+        return { text: (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join(""), done: !!cand.finishReason };
+      });
+      return { text, searched: false };
+    }
     const send = () => timedFetch(`${GEMINI}/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body),
     }, timeout);
@@ -271,6 +338,16 @@ async function generateOnce(provider, key, model, o, timeout) {
     if (o.json) body.text = { format: { type: "json_object" } };
     if (o.search) body.tools = [{ type: "web_search" }];
     if (/^gpt-5/.test(model)) body.reasoning = { effort: "low" }; // default "medium" is much slower
+    if (o.stream) {
+      body.stream = true;
+      const text = await streamFetch(provider, (signal) => fetch("https://api.openai.com/v1/responses", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(body), signal,
+      }), o.stream, (j) => {
+        if (j.type === "error" || j.type === "response.failed") throw new FriendlyError("provider_error", "OpenAI couldn't complete the request. Try again; if it keeps failing, try another provider.", 502);
+        return { text: j.type === "response.output_text.delta" ? j.delta || "" : "", done: j.type === "response.completed" || j.type === "response.incomplete" };
+      });
+      return { text, searched: false };
+    }
     const r = await timedFetch("https://api.openai.com/v1/responses", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(body),
     }, timeout);
@@ -294,6 +371,16 @@ async function generateOnce(provider, key, model, o, timeout) {
     const body = { model, max_tokens: 8000, messages, temperature: o.temperature ?? 0.4 };
     if (o.system) body.system = o.system;
     if (o.search) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }];
+    if (o.stream) {
+      body.stream = true;
+      const text = await streamFetch(provider, (signal) => fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(body), signal,
+      }), o.stream, (j) => {
+        if (j.type === "error") throw new FriendlyError("provider_down", "Claude is having trouble right now. Try again in a few minutes.", 503);
+        return { text: j.type === "content_block_delta" && j.delta?.type === "text_delta" ? j.delta.text || "" : "", done: j.type === "message_stop" };
+      });
+      return { text, searched: false };
+    }
     const r = await timedFetch("https://api.anthropic.com/v1/messages", {
       method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(body),
     }, timeout);
