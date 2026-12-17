@@ -461,13 +461,13 @@ main.about h1 { text-align: center; }
 }
 
 /* ---------- owner stats page (admin.html) ---------- */
-.stats .muted { color: var(--muted); font-size: 15px; }
+.admin-stats .muted { color: var(--muted); font-size: 15px; }
 .stat-cards { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
 .stat-card { background: var(--paper); border: 1.5px solid var(--ink); border-radius: 12px; padding: 10px 14px; min-width: 120px; display: flex; flex-direction: column; }
 .stat-card b { font: 800 26px var(--h); }
 .stat-card span { font-size: 14px; color: var(--muted); }
 .stat-scroll { overflow-x: auto; }
-.stats table { border-collapse: collapse; width: 100%; font-size: 15px; }
-.stats th, .stats td { padding: 6px 10px; border-bottom: 1px dashed var(--line); text-align: right; white-space: nowrap; }
-.stats th:first-child, .stats td:first-child { text-align: left; }
-.stats th { font: 700 13px var(--h); color: var(--muted); }
+.admin-stats table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.admin-stats th, .admin-stats td { padding: 6px 10px; border-bottom: 1px dashed var(--line); text-align: right; white-space: nowrap; }
+.admin-stats th:first-child, .admin-stats td:first-child { text-align: left; }
+.admin-stats th { font: 700 13px var(--h); color: var(--muted); }
