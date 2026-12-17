@@ -23,6 +23,7 @@ One Cloudflare Worker serves everything (free plan is enough).
 | `src/providers.js` | Calls to Gemini, OpenAI, Anthropic with the user's key; model discovery; live tokens. |
 | `src/prompts.js` | Brief, interviewer and scoring prompts. |
 | `src/config.js` | Models, role families, levels, rounds, scoring, limits. Any top-level key can be overridden at runtime with a row in the D1 `config` table. |
+| `src/dev-entry.js` | Local dev only: wraps the worker and adds `/api/auth/dev`. Never imported by `worker.js`. |
 | `src/security.js` | AES-GCM key encryption, session cookie signing, ids. |
 | `public/admin.html`, `public/js/admin.js` | Owner-only stats page (30-day visitors, sign-ups, interviews). Data from `GET /api/admin/stats`, which answers 404 unless the signed-in email equals the `ADMIN_EMAIL` secret (`npx wrangler secret put ADMIN_EMAIL`). Visits are counted in `countVisit` (worker.js) into the `visits` table: cookieless, daily salted hash, no IP stored. |
 | `migrations/` | D1 schema. |
@@ -38,7 +39,7 @@ npm run db:init:local
 npm run dev                      # http://localhost:8787
 ```
 
-For local testing without Google, add `DEV_LOGIN=1` to `.dev.vars` and open `/api/auth/dev`. It only works on localhost. Never set `DEV_LOGIN` in production.
+For local testing without Google, add `DEV_LOGIN=1` to `.dev.vars` and open `/api/auth/dev`. The route lives only in `src/dev-entry.js`, which `npm run dev` runs (`wrangler dev src/dev-entry.js`). `wrangler deploy` bundles `src/worker.js`, so production has no dev login at all. It also only answers on localhost.
 
 ## Deploy
 
@@ -93,3 +94,9 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 - Daily cleanup removes at most 20 inactive accounts per run (`PURGE_BATCH`), one try/catch each; a backlog clears over several days.
 - Sign-in callback never 500s: Google unreachable, bad code or bad token all redirect with `signin_error=failed`.
 - Call audio (iPhone Safari): `primeAudio()` runs first in the Start click handler so the AudioContexts are created inside the tap; the call takes them with `takeCtx()`. On `visibilitychange` the call saves, re-requests a screen wake lock, resumes audio and reconnects a dead Gemini socket (`onVisible`). `pagehide` saves too. Not testable in Node: check on a real iPhone (start a call, lock the phone for 20 s, unlock).
+
+## Batch 2 (17 Dec)
+- Autosave is append-only. The browser (`CallSession.save`) sends only turns from `txSent` on plus `transcriptFrom`; the server (PATCH `/api/sessions/:id`) keeps `stored.slice(0, from)` and replaces the rest. `txSent` moves only after the server confirms, to `count - 1` because the newest turn can still grow. Beacon saves (tab hide/close) never move it. A `from` beyond what is stored answers 409 `transcript_gap` and the browser resets `txSent` to 0 and resends all. The final save on call end always sends the whole transcript. Body without `transcriptFrom` still replaces everything (old behaviour). D1 still rewrites the row, so this saves upload size and CPU, not row writes.
+- Gemini live token: if Google rejects the locked config (400), `geminiLiveToken` falls back to a model-only lock and returns `locked: false`. The worker then logs `gemini_token_unlocked` and writes an `errors` row of kind `live_token_unlocked` (check it after Google changes the API). Calls still work.
+- Privacy page states that backup voice mode uses the browser's speech recognition and the audio goes to the browser maker. The consent version was not bumped (text clarification only); bump `legal.consentVersion` in config.js if you want everyone to re-accept.
+- Tests added: `crypto-cookie.test.mjs` (AES-GCM, cookies), `api-session-patch.test.mjs` (ownership, validation, scoring claim, append autosave, write budget 429), `gemini-token.test.mjs`. The fake D1 in `api-session-patch.test.mjs` mimics only the statements those routes use; it checks logic, not real SQL.

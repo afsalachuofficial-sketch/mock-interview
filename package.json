@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev src/dev-entry.js",
     "deploy": "wrangler deploy",
     "db:init:local": "wrangler d1 migrations apply mock-interview --local",
     "db:init:remote": "wrangler d1 migrations apply mock-interview --remote",

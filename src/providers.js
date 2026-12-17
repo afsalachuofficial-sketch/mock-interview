@@ -426,12 +426,17 @@ export async function geminiLiveToken(key, model, lengthMin, setup) {
   // Lock the token to our interviewer setup. If Google rejects the config shape, fall back to a model-only lock.
   let body = make(setup);
   let r = await call(body);
-  if (r.status === 400 && setup) { body = make(null); r = await call(body); }
+  let locked = !!setup, firstError = "";
+  if (r.status === 400 && setup) {
+    // Visible to the caller (logged in worker.js): the token now locks the model only, not the interviewer setup.
+    try { firstError = (await r.clone().text()).replace(/\s+/g, " ").slice(0, 200); } catch { /* ignore */ }
+    locked = false; body = make(null); r = await call(body);
+  }
   if (!r.ok) throw await providerError("gemini", r);
   const j = await r.json();
   const token = j.name || j.token?.name;
   if (!token) throw new FriendlyError("token_failed", "Couldn't start the live call with Google. Try again.", 502);
-  return { token, expiresAt: body.expireTime };
+  return { token, expiresAt: body.expireTime, locked, firstError };
 }
 
 /** OpenAI Realtime: ephemeral client secret with the session config baked in. */

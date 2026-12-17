@@ -37,7 +37,7 @@ test("state-changing API calls from another origin are blocked", async () => {
   assert.equal((await worker.fetch(r, env, { waitUntil() {} })).status, 403);
 });
 
-test("local-only dev login is closed on the public host", async () => {
+test("dev login does not exist in the production worker, even with DEV_LOGIN set", async () => {
   const res = await worker.fetch(new Request("https://t.example/api/auth/dev"), { ...env, DEV_LOGIN: "1" }, { waitUntil() {} });
   assert.equal(res.status, 404);
 });

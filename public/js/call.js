@@ -67,6 +67,7 @@ export class CallSession {
     this.id = info.id; this.length = info.length; this.round = info.round; this.family = info.family; this.interviewer = info.interviewer || "Interviewer";
     this.transcript = info.transcript || []; this.events = info.events || [];
     this.mode = "live"; this.ended = false; this.dirty = false; this.snapsKept = 0;
+    this.txSent = 0; this.saving = false; // txSent: turns the server has confirmed (the last one is always sent again, it may have grown)
     this.title = `${info.company} · ${info.roundLabel}`;
     this.preferProvider = info.provider || null;
     this.forceBackup = !!info.forceBackup;
@@ -261,29 +262,41 @@ export class CallSession {
     }, every);
   }
 
-  payload() {
-    return {
-      transcript: this.transcript.map((t) => ({ role: t.role, text: t.text.trim(), start: t.start, end: t.end })).filter((t) => t.text),
-      events: this.events.slice(-300), mode: this.mode,
-    };
+  turns() {
+    return this.transcript.map((t) => ({ role: t.role, text: t.text.trim(), start: t.start, end: t.end })).filter((t) => t.text);
+  }
+  /* full: whole transcript (final save). Otherwise only turns from txSent on, and the server keeps the earlier ones. */
+  payload(full) {
+    const all = this.turns();
+    const from = full ? 0 : Math.min(this.txSent, all.length);
+    const p = { transcript: all.slice(from), events: this.events.slice(-300), mode: this.mode };
+    if (!full) p.transcriptFrom = from;
+    return { p, count: all.length };
   }
   async save(beacon) {
-    if (!this.dirty) return;
+    if (!this.dirty || (this.saving && !beacon)) return;
     this.dirty = false;
-    const body = this.payload();
+    const { p: body, count } = this.payload(false);
     if (beacon) {
-      // Best effort on page close. fetch keepalive keeps our CSRF header.
+      // Best effort on page close. fetch keepalive keeps our CSRF header. No confirmation, so txSent does not move.
       try { fetch(`/api/sessions/${this.id}`, { method: "PATCH", keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Requested-With": "mi" }, body: JSON.stringify(body) }); } catch { /* ignore */ }
       return;
     }
-    try { await api(`/api/sessions/${this.id}`, { method: "PATCH", body }); } catch { this.dirty = true; }
+    this.saving = true;
+    try {
+      await api(`/api/sessions/${this.id}`, { method: "PATCH", body });
+      this.txSent = Math.max(0, count - 1); // confirmed; the newest turn may still grow, so it goes again next time
+    } catch (e) {
+      this.dirty = true;
+      if (/out of step|transcript_gap/i.test(String(e && (e.code || e.message)))) this.txSent = 0; // server is behind: resend everything
+    } finally { this.saving = false; }
   }
 
   async end(why) {
     if (this.ended) return;
     this.ended = true; this.log("end: " + why);
     this.close();
-    const body = { ...this.payload(), ended: true }; // scoreSession() claims "scoring" right after
+    const body = { ...this.payload(true).p, ended: true }; // scoreSession() claims "scoring" right after
     for (let i = 0; i < 3; i++) {
       try { await api(`/api/sessions/${this.id}`, { method: "PATCH", body }); break; }
       catch (e) { if (i === 2) reportError("final_save", e.message); await sleep(1500); }

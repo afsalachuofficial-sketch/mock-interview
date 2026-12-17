@@ -37,7 +37,7 @@ npm run db:init:local
 npm run dev                        # http://localhost:8787
 ```
 
-For local testing without Google sign-in, add `DEV_LOGIN=1` to `.dev.vars` and open `http://localhost:8787/api/auth/dev`. This only works on localhost.
+For local testing without Google sign-in, add `DEV_LOGIN=1` to `.dev.vars` and open `http://localhost:8787/api/auth/dev`. The route exists only when you start with `npm run dev` (it is not in the deployed worker) and only works on localhost.
 
 Unit tests: `npm test`.
 

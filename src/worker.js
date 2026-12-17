@@ -7,7 +7,7 @@ import { briefPrompt, interviewerSystemPrompt, interviewerGender, scoringPrompt,
 const MAX_BODY = 512 * 1024;
 const MAX_TRANSCRIPT = 300 * 1024;
 const MAX_USER_STORAGE = 25 * 1024 * 1024; // per account, all interviews together
-const now = () => Date.now();
+export const now = () => Date.now();
 
 /* ---------- response helpers ---------- */
 const SEC_HEADERS = {
@@ -18,7 +18,7 @@ const SEC_HEADERS = {
 function json(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...SEC_HEADERS, ...extra } });
 }
-function fail(code, message, status = 400) { return json({ error: { code, message } }, status); }
+export function fail(code, message, status = 400) { return json({ error: { code, message } }, status); }
 
 async function body(request) {
   const len = Number(request.headers.get("Content-Length") || 0);
@@ -39,7 +39,7 @@ export async function logFriendly(env, uid, where, e, startedAt, fallbackProvide
 }
 
 /* ---------- rate limits (per user, fixed window) ---------- */
-async function rateLimit(env, userId, bucket, max, windowSec) {
+export async function rateLimit(env, userId, bucket, max, windowSec) {
   const t = now(), start = t - (t % (windowSec * 1000));
   const row = await env.DB.prepare(
     `INSERT INTO rate (user_id, bucket, window_start, count) VALUES (?1, ?2, ?3, 1)
@@ -52,7 +52,7 @@ async function rateLimit(env, userId, bucket, max, windowSec) {
 }
 
 /* ---------- data access ---------- */
-async function getUser(env, id) {
+export async function getUser(env, id) {
   return env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
 }
 function profileOf(user) { try { return JSON.parse(user.profile_json || "{}"); } catch { return {}; } }
@@ -126,7 +126,7 @@ function parseJSONLoose(text) {
    Routes
    ===================================================================== */
 const routes = [];
-const route = (method, pattern, handler, opts = {}) => routes.push({ method, re: new RegExp("^" + pattern.replace(/:(\w+)/g, "(?<$1>[A-Za-z0-9_-]+)") + "$"), handler, auth: opts.auth !== false });
+export const route = (method, pattern, handler, opts = {}) => routes.push({ method, re: new RegExp("^" + pattern.replace(/:(\w+)/g, "(?<$1>[A-Za-z0-9_-]+)") + "$"), handler, auth: opts.auth !== false });
 
 /* ---------- public ---------- */
 route("GET", "/api/config", async ({ cfg, env }) => json({ ...publicConfig(cfg), appName: env.APP_NAME, supportEmail: env.SUPPORT_EMAIL, grievanceOfficer: env.GRIEVANCE_OFFICER || "" }), { auth: false });
@@ -184,15 +184,6 @@ route("GET", "/api/auth/google/callback", async ({ env, url, request, secure }) 
   const ep = await env.DB.prepare("SELECT session_epoch FROM users WHERE id = ?").bind(g.sub).first();
   h.append("Set-Cookie", await makeSessionCookie(env, g.sub, ep ? ep.session_epoch : 0, secure));
   return new Response(null, { status: 302, headers: h });
-}, { auth: false });
-
-/* Local development only: sign in as a test user without Google. Needs DEV_LOGIN=1 in .dev.vars AND localhost. */
-route("GET", "/api/auth/dev", async ({ env, url, secure }) => {
-  if (env.DEV_LOGIN !== "1" || !["localhost", "127.0.0.1"].includes(url.hostname)) return fail("not_found", "Not found.", 404);
-  const id = "dev-user";
-  if (!(await getUser(env, id))) await env.DB.prepare("INSERT INTO users (id, email, name, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)").bind(id, "test@example.com", "Test User", now(), now()).run();
-  const ep = await env.DB.prepare("SELECT session_epoch FROM users WHERE id = ?").bind(id).first();
-  return new Response(null, { status: 302, headers: { Location: "/", "Set-Cookie": await makeSessionCookie(env, id, ep.session_epoch, secure) } });
 }, { auth: false });
 
 /* Sign out everywhere: bumping the epoch invalidates every cookie issued before. */
@@ -443,7 +434,16 @@ route("PATCH", "/api/sessions/:id", async ({ env, uid, params, request }) => {
   const sets = [], vals = [];
   const put = (col, v) => { sets.push(`${col} = ?`); vals.push(v); };
   if (Array.isArray(b.transcript)) {
-    const tx = JSON.stringify(b.transcript.slice(0, 2000).map((t) => ({ role: t.role === "interviewer" ? "interviewer" : "candidate", text: str(t.text, 20000), start: Number(t.start) || 0, end: Number(t.end) || 0 })));
+    let turns = b.transcript.slice(0, 2000).map((t) => ({ role: t && t.role === "interviewer" ? "interviewer" : "candidate", text: str(t && t.text, 20000), start: Number(t && t.start) || 0, end: Number(t && t.end) || 0 }));
+    // Append mode: the browser sends only the turns from index `transcriptFrom` on (the last saved turn can still have grown, so it is sent again).
+    // Turns before that index stay as stored. A gap (from beyond what is stored) is refused, so the browser resends everything and no turn is lost.
+    if (b.transcriptFrom !== undefined) {
+      const from = Number(b.transcriptFrom);
+      let have; try { have = JSON.parse(s.transcript_json || "[]"); } catch { have = []; }
+      if (!Number.isInteger(from) || from < 0 || from > have.length) throw new FriendlyError("transcript_gap", "Transcript out of step. Resending.", 409);
+      turns = have.slice(0, from).concat(turns).slice(0, 2000);
+    }
+    const tx = JSON.stringify(turns);
     if (tx.length > MAX_TRANSCRIPT) throw new FriendlyError("too_large", "This interview is too long to save.", 413);
     put("transcript_json", tx);
   }
@@ -506,6 +506,11 @@ route("POST", "/api/sessions/:id/live", async ({ env, uid, params, request, cfg 
       try { await env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (?, ?, ?, ?)").bind(uid, "live_token", `${models.live}: ${e.code} ${e.detail || ""}`.slice(0, 500), now()).run(); } catch { /* never block */ }
       if (e.detail) e.message = `Google refused live voice (${e.detail.replace(/\s+/g, " ").slice(0, 120)})`;
       throw e;
+    }
+    if (!t.locked) {
+      // Google rejected the locked config, so this token only locks the model. Never silent: logged for the owner.
+      console.log("gemini_token_unlocked", models.live, t.firstError || "");
+      try { await env.DB.prepare("INSERT INTO errors (user_id, kind, message, created_at) VALUES (?, ?, ?, ?)").bind(uid, "live_token_unlocked", `${models.live}: ${t.firstError || "config rejected"}`.slice(0, 500), now()).run(); } catch { /* never block */ }
     }
     return json({ provider, model: models.live, token: t.token, expiresAt: t.expiresAt, system, gender, voiceName: cfg.models.gemini.voiceName || (cfg.models.gemini.voices || {})[gender] || "", wsUrls: cfg.models.gemini.liveWs });
   }
