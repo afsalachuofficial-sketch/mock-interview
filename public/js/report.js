@@ -6,6 +6,7 @@ import { combineRuns, deliveryMetrics, roundLabel } from "./scoring.js";
 const VCLASS = { strongyes: "v-strongyes", yes: "v-yes", no: "v-no", strongno: "v-strongno" };
 export const verdictClass = (key) => VCLASS[key] || "";
 
+const HB_KEY = "scoring-hb:"; // localStorage heartbeat written by the tab that is scoring
 const CTRL = new Map(); // interview id -> AbortController for the running scoring
 const SCORING = new Map(); // interview id -> running scoring promise. Lives as long as the page, so it survives in-app navigation.
 let notifier = null;
@@ -37,7 +38,7 @@ async function runScoring(C, id, msgEl) {
   const ctrl = new AbortController();
   const signal = ctrl.signal;
   CTRL.set(id, ctrl);
-  let rec, claimed = false;
+  let rec, claimed = false, beat = 0;
   try {
     rec = await api(`/api/sessions/${id}`);
     // After a page reload the earlier scoring may still hold the claim for up to 270 s. Wait for it instead of failing.
@@ -45,10 +46,18 @@ async function runScoring(C, id, msgEl) {
       try { await api(`/api/sessions/${id}`, { method: "PATCH", signal, body: { status: "scoring", scoreError: null, ...(rec.endedAt ? {} : { ended: true }) } }); claimed = true; break; }
       catch (e) {
         if (signal.aborted || e.code !== "already_scoring" || tries >= 56) throw e;
+        // A live scoring tab beats its heartbeat every 3 s. A reload or closed tab stops it, and nothing else would ever save that result,
+        // so after about 10 s of silence the claim is orphaned: release it and score again at once instead of waiting out the 270 s lock.
+        if (tries >= 2 && Date.now() - (Number(localStorage.getItem(HB_KEY + id)) || 0) > 12000) {
+          try { await api(`/api/sessions/${id}`, { method: "PATCH", signal, body: { status: "scoring_failed" } }); } catch { /* retry the claim anyway */ }
+          continue;
+        }
         showBusy(msgEl, "This interview is already being scored. Checking again in a few seconds…");
         await sleep(5000);
       }
     }
+    beat = setInterval(() => { try { localStorage.setItem(HB_KEY + id, String(Date.now())); } catch { /* storage blocked: takeover just waits for the lock */ } }, 3000);
+    try { localStorage.setItem(HB_KEY + id, String(Date.now())); } catch { /* ignore */ }
     const delivery = deliveryMetrics(C, rec.transcript);
     // All scoring passes and the camera notes run at the same time: total wait is about one pass.
     const n = Math.max(1, C.scoring.runs);
@@ -89,6 +98,7 @@ async function runScoring(C, id, msgEl) {
     return { ok: false, company: rec?.company || "", error: e.message, message: `Couldn't score this interview: ${e.message} Your transcript is saved. Press Re-score to try again.` };
   } finally {
     CTRL.delete(id);
+    if (beat) { clearInterval(beat); try { localStorage.removeItem(HB_KEY + id); } catch { /* ignore */ } }
     lockButtons(false);
   }
 }
