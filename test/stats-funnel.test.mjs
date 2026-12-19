@@ -72,3 +72,11 @@ test("clicking Sign in with Google is counted, but not from the stats page", asy
   await go({ Referer: "https://t.example/admin" });
   assert.equal(events.length, 1);
 });
+
+test("admin.html hides everything owner-only until the stats load", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../public/admin.html", import.meta.url), "utf8");
+  assert.match(html, /<h2 class="hidden">Funnel/);
+  assert.match(html, /<div id="funnel" class="stat-cards hidden">/);
+  assert.match(html, /<p class="muted hidden">Days are/);
+});

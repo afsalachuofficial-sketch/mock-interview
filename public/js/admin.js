@@ -42,6 +42,6 @@ async function load() {
     const tr = bodyEl.insertRow();
     for (const [k] of COLS) tr.append(cell("td", String(d[k])));
   }
-  table.classList.remove("hidden");
+  for (const el of document.querySelectorAll("main .hidden")) el.classList.remove("hidden");
 }
 load().catch(() => { msg.textContent = "Could not load stats."; });

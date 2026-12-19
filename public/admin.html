@@ -16,10 +16,10 @@
   <h1>Stats</h1>
   <p id="msg" class="muted">Loading...</p>
   <div id="totals" class="stat-cards"></div>
-  <h2>Funnel, last 30 days</h2>
-  <div id="funnel" class="stat-cards"></div>
+  <h2 class="hidden">Funnel, last 30 days</h2>
+  <div id="funnel" class="stat-cards hidden"></div>
   <div class="stat-scroll"><table id="table" class="hidden"></table></div>
-  <p class="muted">Days are in India time. Visitors are counted once per day per browser, without cookies. Started is a call started, Done is a call finished. New is a person's first ever interview, Returning is any later one. Funnel steps count events, not unique people, so a repeat user can make a step bigger than the one before (shown as 0% lost).</p>
+  <p class="muted hidden">Days are in India time. Visitors are counted once per day per browser, without cookies. Started is a call started, Done is a call finished. New is a person's first ever interview, Returning is any later one. Funnel steps count events, not unique people, so a repeat user can make a step bigger than the one before (shown as 0% lost).</p>
 </main>
 <script type="module" src="/js/admin.js"></script>
 </body>
