@@ -105,3 +105,4 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 
 ## Scoring after reload (18 Dec)
 - Scoring results are saved by the browser tab that ran them, so a reload or closed tab orphans the server claim (status `scoring`, 270 s lock). The scoring tab writes a heartbeat to `localStorage` (`scoring-hb:<id>`, every 3 s). A tab that hits `already_scoring` waits ~10 s; if there is no fresh heartbeat it releases the claim (`scoring_failed`) and scores again at once, showing the normal progress animation. Another device scoring the same interview has no heartbeat here, so it could be taken over (costs a second scoring, no data loss). Not yet deployed.
+- Home page (signed out) has no "By continuing you agree..." line under the sign-in button (removed 20 Dec). Consent is recorded only at onboarding: the checkbox "I am 18 or older and agree to Privacy and Terms" posts to /api/me/consent (stores consent_version). Footer links to Privacy and Terms.
