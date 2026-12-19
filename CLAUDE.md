@@ -78,6 +78,8 @@ npx wrangler d1 migrations apply mock-interview --remote   # after adding a migr
 ## Conventions
 
 - Run `npm test` before every deploy.
+- House rule (Afsal, 20 Dec 2026): when a change to this project is finished and checked (tests pass), commit, push to `main` and deploy without asking again. This overrides the global "ask before push or deploy" rule for this project only. Real IDs in `wrangler.jsonc` still never get committed. Remote D1 migrations and secret changes still need his OK.
+- `/admin` is for Afsal only. Anyone else must see no stats, headings or notes, only the sign-in link or "Not available".
 - Never commit real values in `wrangler.jsonc` vars or `database_id`, and never commit `.dev.vars` or `.env`.
 - Keep changes small and in the existing plain-JS style; no frameworks or bundlers.
 - Work only inside this repo. Don't read or modify files outside it.
