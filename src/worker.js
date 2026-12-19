@@ -136,7 +136,10 @@ async function sha256b64url(text) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return btoa(String.fromCharCode(...new Uint8Array(d))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-route("GET", "/api/auth/google/start", async ({ env, url, secure }) => {
+route("GET", "/api/auth/google/start", async ({ env, url, secure, request }) => {
+  // Count clicks on "Sign in with Google" for the /admin funnel. Not from the stats page itself; capped per IP like visits.
+  const fromAdmin = /\/admin/.test(request.headers.get("Referer") || "");
+  if (!fromAdmin && (!env.VISIT_LIMITER || (await env.VISIT_LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") || "none" })).success)) await logEvent(env, null, "signin_click");
   const state = randomId(), verifier = randomId() + randomId() + randomId();
   const q = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID, redirect_uri: url.origin + "/api/auth/google/callback", response_type: "code",
@@ -585,6 +588,11 @@ route("POST", "/api/sessions/:id/camera", async ({ env, uid, params, cfg }) => {
 });
 
 /* ---------- owner-only stats (ADMIN_EMAIL secret) ---------- */
+// A user's very first call_started is "new"; every later one is "returning". Events are kept 400 days, longer than sessions.
+export const NEW_RETURNING_SQL = `SELECT day, SUM(is_new) AS newc, COUNT(*) - SUM(is_new) AS retc FROM (
+  SELECT date(e.created_at / 1000, 'unixepoch', '+330 minutes') AS day,
+         (e.id = (SELECT MIN(x.id) FROM events x WHERE x.user_id = e.user_id AND x.name = 'call_started')) AS is_new
+  FROM events e WHERE e.name = 'call_started' AND e.user_id IS NOT NULL) WHERE day >= ? GROUP BY day`;
 route("GET", "/api/admin/stats", async ({ env, uid }) => {
   const u = await getUser(env, uid);
   const admin = (env.ADMIN_EMAIL || "").trim().toLowerCase();
@@ -592,10 +600,11 @@ route("GET", "/api/admin/stats", async ({ env, uid }) => {
   const DAYS = 30, t = now();
   const since = istDay(t - (DAYS - 1) * 86400e3);
   const DAY_SQL = "date(created_at / 1000, 'unixepoch', '+330 minutes')";
-  const [visits, evs, logins, totals] = await Promise.all([
+  const [visits, evs, logins, newRet, totals] = await Promise.all([
     env.DB.prepare("SELECT day, COUNT(*) AS visitors, SUM(hits) AS views FROM visits WHERE day >= ? GROUP BY day").bind(since).all(),
-    env.DB.prepare(`SELECT ${DAY_SQL} AS day, name, COUNT(*) AS c FROM events WHERE name IN ('signup','call_started','call_completed','scored') AND ${DAY_SQL} >= ? GROUP BY day, name`).bind(since).all(),
+    env.DB.prepare(`SELECT ${DAY_SQL} AS day, name, COUNT(*) AS c FROM events WHERE name IN ('signin_click','signup','call_started','call_completed','scored') AND ${DAY_SQL} >= ? GROUP BY day, name`).bind(since).all(),
     env.DB.prepare(`SELECT ${DAY_SQL} AS day, COUNT(DISTINCT user_id) AS c FROM events WHERE name = 'login' AND ${DAY_SQL} >= ? GROUP BY day`).bind(since).all(),
+    env.DB.prepare(NEW_RETURNING_SQL).bind(since).all(),
     env.DB.batch([
       env.DB.prepare("SELECT COUNT(*) AS c FROM users"),
       env.DB.prepare("SELECT COUNT(DISTINCT user_id) AS c FROM api_keys"),
@@ -605,11 +614,12 @@ route("GET", "/api/admin/stats", async ({ env, uid }) => {
     ]),
   ]);
   const byDay = {};
-  for (let i = DAYS - 1; i >= 0; i--) { const d = istDay(t - i * 86400e3); byDay[d] = { day: d, visitors: 0, views: 0, signups: 0, activeUsers: 0, started: 0, completed: 0, scored: 0 }; }
+  for (let i = DAYS - 1; i >= 0; i--) { const d = istDay(t - i * 86400e3); byDay[d] = { day: d, visitors: 0, views: 0, signinClicks: 0, signups: 0, activeUsers: 0, started: 0, completed: 0, scored: 0, newUsers: 0, returningUsers: 0 }; }
   for (const r of visits.results || []) if (byDay[r.day]) { byDay[r.day].visitors = r.visitors; byDay[r.day].views = r.views; }
-  const key = { signup: "signups", call_started: "started", call_completed: "completed", scored: "scored" };
+  const key = { signin_click: "signinClicks", signup: "signups", call_started: "started", call_completed: "completed", scored: "scored" };
   for (const r of evs.results || []) if (byDay[r.day]) byDay[r.day][key[r.name]] = r.c;
   for (const r of logins.results || []) if (byDay[r.day]) byDay[r.day].activeUsers = r.c;
+  for (const r of newRet.results || []) if (byDay[r.day]) { byDay[r.day].newUsers = r.newc; byDay[r.day].returningUsers = r.retc; }
   const [users, withKey, sessions, scored, today] = totals.map((x) => x.results[0].c);
   return json({ days: Object.values(byDay).reverse(), totals: { users, usersWithKey: withKey, interviews: sessions, interviewsScored: scored, visitorsToday: today } });
 });

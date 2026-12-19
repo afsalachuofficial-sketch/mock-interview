@@ -1,6 +1,7 @@
 // Owner-only stats page. The API answers 404 to anyone who is not ADMIN_EMAIL.
+import { funnelSteps } from "/js/funnel.js";
 const msg = document.getElementById("msg");
-const COLS = [["day", "Day"], ["visitors", "Visitors"], ["views", "Page views"], ["signups", "Sign-ups"], ["activeUsers", "Signed-in users"], ["started", "Started"], ["completed", "Done"], ["scored", "Scored"]];
+const COLS = [["day", "Day"], ["visitors", "Visitors"], ["views", "Page views"], ["signinClicks", "Sign-in clicks"], ["signups", "Sign-ups"], ["activeUsers", "Signed-in users"], ["started", "Started"], ["newUsers", "New"], ["returningUsers", "Returning"], ["completed", "Done"], ["scored", "Scored"]];
 
 function cell(tag, text) { const el = document.createElement(tag); el.textContent = text; return el; }
 
@@ -23,6 +24,14 @@ async function load() {
     d.className = "stat-card";
     d.append(cell("b", String(value)), cell("span", label));
     cards.append(d);
+  }
+
+  const funnel = document.getElementById("funnel");
+  for (const st of funnelSteps(days)) {
+    const d = document.createElement("div");
+    d.className = "stat-card";
+    d.append(cell("b", String(st.count)), cell("span", st.label), cell("span", st.lost === null ? "" : `${st.lost}% lost from the step before`));
+    funnel.append(d);
   }
 
   const table = document.getElementById("table");
