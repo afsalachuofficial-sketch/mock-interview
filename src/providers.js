@@ -368,7 +368,9 @@ async function generateOnce(provider, key, model, o, timeout) {
     const content = [...images.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mime, data: i.data } })), { type: "text", text: o.prompt + (o.json ? "\n\nReturn ONLY valid JSON, no other text." : "") }];
     if (messages.length && messages[messages.length - 1].role === "user") messages.push({ role: "assistant", content: "(continuing)" });
     messages.push({ role: "user", content });
-    const body = { model, max_tokens: 8000, messages, temperature: o.temperature ?? 0.4 };
+    // No temperature: Claude 5+ rejects it with a 400. Its thinking counts toward max_tokens, so leave room and keep effort low for speed.
+    const body = { model, max_tokens: 16000, messages };
+    if (/^claude-[a-z]+-[5-9]/.test(model)) body.output_config = { effort: "low" };
     if (o.system) body.system = o.system;
     if (o.search) body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }];
     if (o.stream) {

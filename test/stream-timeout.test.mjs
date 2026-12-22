@@ -75,3 +75,15 @@ test("OpenAI and Anthropic event formats are read", async () => {
   globalThis.fetch = async (u, o) => streamRes(sse([{ type: "content_block_delta", delta: { type: "text_delta", text: "{\"y\":3}" } }, { type: "message_stop" }]), 5, o.signal);
   assert.equal((await generate(DEFAULT_CONFIG, "anthropic", "k", models, { prompt: "p", stream: lim })).text, '{"y":3}');
 });
+
+test("Claude requests leave out temperature and use low effort only on Claude 5+", async () => {
+  const bodies = [];
+  globalThis.fetch = async (u, o) => { bodies.push(JSON.parse(o.body)); return Response.json({ content: [{ type: "thinking", thinking: "" }, { type: "text", text: "ok" }] }); };
+  for (const m of ["claude-sonnet-5-6", "claude-haiku-4-5"]) {
+    const out = await generate(DEFAULT_CONFIG, "anthropic", "k", { text: [m], search: [] }, { prompt: "p", temperature: 0.7 });
+    assert.equal(out.text, "ok");
+  }
+  assert.ok(bodies.every((b) => !("temperature" in b)), "Claude 5+ answers temperature with a 400");
+  assert.deepEqual(bodies[0].output_config, { effort: "low" });
+  assert.equal(bodies[1].output_config, undefined);
+});
